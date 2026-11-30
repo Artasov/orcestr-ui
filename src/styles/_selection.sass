@@ -867,6 +867,47 @@
 .oui-tabs-trigger[data-size="2"]:has(.oui-tabs-trigger-icon)
     padding-left: 10px
 
+.oui-tabs-trigger-group
+    display: flex
+    flex: none
+    align-items: stretch
+
+    > .oui-tabs-trigger
+        transition: color 240ms ease, padding-inline-end 220ms cubic-bezier(.22, 1, .36, 1)
+
+    &[data-expanded] > .oui-tabs-trigger
+        padding-inline-end: var(--oui-tabs-action-gap, 7px)
+
+.oui-tabs-actions-track
+    display: grid
+    z-index: 1
+    grid-template-columns: 0fr
+    opacity: 0
+    transition: grid-template-columns 220ms cubic-bezier(.22, 1, .36, 1), opacity 160ms ease
+
+.oui-tabs-trigger-group[data-expanded] > .oui-tabs-actions-track
+    grid-template-columns: 1fr
+    opacity: 1
+
+.oui-tabs-actions-clip
+    min-width: 0
+    overflow: hidden
+
+.oui-tabs-actions
+    display: flex
+    align-items: center
+    justify-content: center
+    width: max-content
+    min-width: 32px
+    height: 100%
+    box-sizing: border-box
+    padding-inline-end: 4px
+
+@media (prefers-reduced-motion: reduce)
+    .oui-tabs-trigger-group > .oui-tabs-trigger,
+    .oui-tabs-actions-track
+        transition: none
+
 .oui-tabs-count-badge
     box-sizing: border-box
     display: inline-flex !important

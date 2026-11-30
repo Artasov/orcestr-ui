@@ -89,6 +89,54 @@ test('item facade uses the same compound keyboard model', async () => {
 });
 
 for (const variant of ['items', 'compound'] as const) {
+    test(`${variant} tabs reveal sibling actions and keep always-visible actions independent of selection`, async () => {
+        const calls: string[] = [];
+        function Harness() {
+            const [value, setValue] = useState('other');
+            const items = [
+                { value: 'delivery', label: 'Delivery', content: 'Legs', actionGap: 0, actions: <>
+                    <button onClick={() => calls.push('add')}>Add</button>
+                    <button onClick={() => calls.push('help')}>Help</button>
+                </> },
+                { value: 'other', label: 'Other', content: 'Overview', actionsVisibility: 'always' as const,
+                    actions: <button onClick={() => calls.push('export')}>Export</button> },
+            ];
+            return variant === 'items'
+                ? <Tabs items={items} value={value} onValueChange={setValue} />
+                : <Tabs.Root value={value} onValueChange={setValue}><Tabs.List>
+                    {items.map(({ value, label, actions, actionsVisibility, actionGap }) => (
+                        <Tabs.Trigger key={value} value={value} actions={actions} actionsVisibility={actionsVisibility} actionGap={actionGap}>
+                            {label}
+                        </Tabs.Trigger>
+                    ))}
+                </Tabs.List></Tabs.Root>;
+        }
+        render(<Harness />);
+        const user = userEvent.setup();
+        const delivery = screen.getByRole('tab', { name: 'Delivery' });
+        const group = delivery.parentElement!;
+        assert.equal(group.style.getPropertyValue('--oui-tabs-action-gap'), '0px');
+        assert.ok(screen.getByText('Add').closest('[inert]'));
+        assert.equal(screen.queryByRole('button', { name: 'Add' }), null);
+        Object.defineProperty(group, 'offsetWidth', { configurable: true, value: 160 });
+        await user.click(delivery);
+        const indicator = group.parentElement!.querySelector<HTMLElement>('[class$="-active-indicator"]');
+        assert.equal(indicator?.style.width, '160px');
+        const add = screen.getByRole('button', { name: 'Add' });
+        assert.equal(delivery.contains(add), false);
+        await user.tab();
+        assert.equal(document.activeElement, add);
+        await user.keyboard('{Enter}');
+        await user.click(screen.getByRole('button', { name: 'Help' }));
+        await user.click(screen.getByRole('button', { name: 'Export' }));
+        assert.deepEqual(calls, ['add', 'help', 'export']);
+        assert.equal(delivery.getAttribute('aria-selected'), 'true');
+        delivery.focus();
+        await user.keyboard('{ArrowRight}');
+        assert.equal(screen.getByRole('tab', { name: 'Other' }), document.activeElement);
+        assert.ok(screen.getByText('Help').closest('[inert]'));
+    });
+
     test(`${variant} tabs expose only the scrollable edges and retain keyboard navigation`, async () => {
         render(
             <Tabs.Root defaultValue="one">

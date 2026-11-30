@@ -118,6 +118,10 @@ manager coordinates stacking, Escape handling, focus and scroll locking.
 Do not replace links with buttons or clickable containers. Native semantics are
 part of the accessibility contract.
 
+### Actions inside tabs
+
+Pass one icon button or a fragment of buttons to `Tabs.Trigger` through `actions`. The group expands when the tab is selected. Set `actionsVisibility="always"` to keep it visible. `actionGap` sets the space before the group in pixels (default 7, accepts 0). The same options are available on each entry in `Tabs.items`.
+
 ## React Query adapter
 
 `@orcestr/ui/react-query` keeps data-fetching dependencies out of the base UI
