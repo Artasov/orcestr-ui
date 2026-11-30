@@ -23,7 +23,15 @@ import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import { Collapse } from '../Collapse/Collapse.js';
 import { IconButton } from '../IconButton/IconButton.js';
 
-export type TabItem = {
+export type TabActionProps = {
+    /** One or more controls rendered beside the tab label. */
+    actions?: ReactNode;
+    actionsVisibility?: 'active' | 'always';
+    /** Space in pixels between the label (including its badge) and the controls. Defaults to 7. */
+    actionGap?: number;
+};
+
+export type TabItem = TabActionProps & {
     value: string;
     label: ReactNode;
     content: ReactNode;
@@ -90,6 +98,9 @@ function ItemTabs({
                         value={item.value}
                         icon={item.icon}
                         badge={item.badge}
+                        actions={item.actions}
+                        actionsVisibility={item.actionsVisibility}
+                        actionGap={item.actionGap}
                         data-testid={testId ? `${testId}-${item.value}` : undefined}
                     >
                         {item.label}
@@ -270,6 +281,7 @@ function List({
     const reducedMotion = useReducedMotion();
     const { copy } = useOrcestrUiLocale();
     const { activeValue } = useTabsActive();
+    const { version: triggersVersion } = useTabsNavigation();
     const hoveredValue = useContext(TabsHoveredValueContext);
     const setHoveredValue = useSetTabsHoveredValue();
     const listRef = useRef<HTMLDivElement>(null);
@@ -289,9 +301,10 @@ function List({
         let hover: TabRect | null = null;
         let active: TabRect | null = null;
 
-        triggers.forEach((element) => {
-            const nextValue = element.dataset.tabsTrigger;
+        triggers.forEach((trigger) => {
+            const nextValue = trigger.dataset.tabsTrigger;
             if (!nextValue) return;
+            const element = triggerBox(trigger);
             const rect = {
                 left: element.offsetLeft,
                 top: element.offsetTop,
@@ -323,7 +336,7 @@ function List({
         const observer = new ResizeObserver(() => measure());
         observer.observe(list);
         list.querySelectorAll<HTMLElement>('[data-tabs-trigger]').forEach((element) =>
-            observer.observe(element),
+            observer.observe(triggerBox(element)),
         );
         list.addEventListener('scroll', measure, { passive: true });
 
@@ -331,7 +344,7 @@ function List({
             observer.disconnect();
             list.removeEventListener('scroll', measure);
         };
-    }, [children, measure]);
+    }, [children, measure, triggersVersion]);
 
     const scrollList = (direction: 1 | -1) => {
         const list = listRef.current;
@@ -465,7 +478,13 @@ function List({
     );
 }
 
-type TriggerProps = Omit<ComponentPropsWithoutRef<'button'>, 'value'> & {
+function triggerBox(trigger: HTMLElement) {
+    return trigger.parentElement?.classList.contains('oui-tabs-trigger-group')
+        ? trigger.parentElement
+        : trigger;
+}
+
+type TriggerProps = Omit<ComponentPropsWithoutRef<'button'>, 'value'> & TabActionProps & {
     value: string;
     children: ReactNode;
     icon?: ReactNode;
@@ -478,6 +497,9 @@ function Trigger({
     children,
     icon,
     badge,
+    actions,
+    actionsVisibility = 'active',
+    actionGap,
     size = '2',
     className,
     onMouseEnter,
@@ -491,13 +513,15 @@ function Trigger({
     const { registerTrigger } = navigation;
     const ref = useRef<HTMLButtonElement | null>(null);
     const isActive = activeValue === value;
+    const hasActions = actions != null && typeof actions !== 'boolean';
+    const expanded = isActive || actionsVisibility === 'always';
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         registerTrigger(value, ref.current);
-        return () => registerTrigger(value, null);
-    }, [registerTrigger, value]);
+    }, [registerTrigger, value, hasActions]);
+    useLayoutEffect(() => () => registerTrigger(value, null), [registerTrigger, value]);
 
-    return (
+    const button = (
         <button
             ref={ref}
             type="button"
@@ -543,6 +567,26 @@ function Trigger({
             <span className="oui-tabs-trigger-label">{children}</span>
             {badge ? <span className="oui-tabs-trigger-badge">{badge}</span> : null}
         </button>
+    );
+    if (!hasActions) return button;
+
+    return (
+        <div
+            className="oui-tabs-trigger-group"
+            data-expanded={expanded || undefined}
+            style={actionGap === undefined ? undefined : (
+                { '--oui-tabs-action-gap': `${actionGap}px` } as CSSProperties
+            )}
+            onMouseEnter={() => setHoveredValue(value)}
+        >
+            {button}
+            <div className="oui-tabs-actions-track" inert={!expanded || props.disabled} aria-hidden={!expanded || undefined}>
+                <div className="oui-tabs-actions-clip">
+                    {/* Close any portalled tooltips or menus as the controls become inert. */}
+                    <div key={expanded ? 'shown' : 'hidden'} className="oui-tabs-actions">{actions}</div>
+                </div>
+            </div>
+        </div>
     );
 }
 
