@@ -661,7 +661,6 @@
     border: 0
     border-radius: 0
     background: transparent
-    padding: 2px
     scrollbar-width: none
 
 .oui-tabs-list::-webkit-scrollbar
@@ -776,7 +775,7 @@
     min-width: 0
     overflow-x: auto
     overflow-y: hidden
-    padding: 2px var(--oui-tabs-extra-padding-right, 2px) 2px 2px
+    padding-right: var(--oui-tabs-extra-padding-right, 0px)
     scrollbar-width: none
 
 // Keep the content geometry stable as the edge buttons appear and disappear.
@@ -787,7 +786,7 @@
 
 .oui-tabs-list[data-scroll-right="true"],
 .oui-tabs-list-scroll[data-scroll-right="true"]
-    scroll-padding-right: max(36px, var(--oui-tabs-extra-padding-right, 2px))
+    scroll-padding-right: max(36px, var(--oui-tabs-extra-padding-right, 0px))
 
 .oui-tabs-list-scroll::-webkit-scrollbar
     display: none

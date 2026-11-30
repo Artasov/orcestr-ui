@@ -81,6 +81,15 @@ test('Tabs expose compound API for app-level document tabs', () => {
     assert.match(selectionStyles, /\.oui-tabs-count-badge/);
 });
 
+test('Tabs lists have no default padding and support an explicit right inset', () => {
+    const items = selectionStyles.match(/^\.oui-tabs-list\r?\n((?:[ \t]+.*\r?\n)+)/m)?.[1];
+    const compound = selectionStyles.match(/^\.oui-tabs-list-scroll\r?\n((?:[ \t]+.*\r?\n)+)/m)?.[1];
+    assert.ok(items && compound);
+    assert.doesNotMatch(items, /\bpadding\b/);
+    assert.doesNotMatch(compound, /\bpadding(?:-left|-top|-bottom)?:/);
+    assert.match(compound, /padding-right: var\(--oui-tabs-extra-padding-right, 0px\)/);
+});
+
 test('Tabs active icons use text accent active icon token', () => {
     assert.match(
         selectionStyles,
