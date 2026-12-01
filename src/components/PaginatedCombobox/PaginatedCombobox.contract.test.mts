@@ -252,7 +252,7 @@ test('PaginatedCombobox keeps loader identity and touch scrolling stable', () =>
 
     assert.match(source, /const loadPageRef = useRef\(loadPage\)/);
     assert.match(source, /loadPageRef\.current\(page, search/);
-    assert.match(source, /\{ root: scrollRef\.current, threshold: 0\.1 \}/);
+    assert.match(source, /\{ root: scrollNode, threshold: 0\.1 \}/);
     assert.match(styles, /\.oui-combobox-scroll[\s\S]*?touch-action: pan-y/);
 });
 

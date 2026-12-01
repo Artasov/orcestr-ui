@@ -155,10 +155,15 @@ export function PaginatedCombobox<T>({
     const loadPageRef = useRef(loadPage);
     loadPageRef.current = loadPage;
     const sentinelRef = useRef<HTMLDivElement | null>(null);
-    const scrollRef = useRef<HTMLDivElement | null>(null);
+    const [scrollNode, setScrollNode] = useState<HTMLDivElement | null>(null);
     const rowHeightsRef = useRef(new Map<string, number>());
     const [measurementVersion, setMeasurementVersion] = useState(0);
     const [viewport, setViewport] = useState({ top: 0, height: maxHeight });
+    const updateViewport = useCallback((node: HTMLDivElement) => {
+        const top = node.scrollTop;
+        const height = node.clientHeight || maxHeight;
+        setViewport((current) => current.top === top && current.height === height ? current : { top, height });
+    }, [maxHeight]);
     const searchInputRef = useRef<HTMLInputElement | null>(null);
     const shouldAutoFocusSearchRef = useRef(false);
     const previousHighlightedIdRef = useRef<string | null>(null);
@@ -272,11 +277,11 @@ export function PaginatedCombobox<T>({
             previousHighlightedIdRef.current = null;
             return;
         }
-        if (highlightedId === null || previousHighlightedIdRef.current === highlightedId) {
+        if (!scrollNode || highlightedId === null || previousHighlightedIdRef.current === highlightedId) {
             return;
         }
         previousHighlightedIdRef.current = highlightedId;
-        const node = scrollRef.current?.querySelector<HTMLElement>(
+        const node = scrollNode.querySelector<HTMLElement>(
             `[data-oui-paginated-combobox-value="${cssAttr(highlightedId)}"]`,
         );
         if (node) {
@@ -284,31 +289,29 @@ export function PaginatedCombobox<T>({
             return;
         }
         const index = items.findIndex((item) => String(getItemId(item)) === highlightedId);
-        const scrollNode = scrollRef.current;
-        if (index !== -1 && scrollNode) {
+        if (index !== -1) {
             scrollNode.scrollTop = virtualModel.offsets[index] ?? 0;
         }
-    }, [getItemId, highlightedId, items, open, virtualModel.offsets]);
+    }, [getItemId, highlightedId, items, open, scrollNode, virtualModel.offsets]);
+
+    // Replacing virtual rows must not synchronously change the viewport that selected them.
+    useLayoutEffect(() => {
+        if (!open || !scrollNode) return;
+        updateViewport(scrollNode);
+        const ResizeObserverCtor = scrollNode.ownerDocument.defaultView?.ResizeObserver;
+        if (!ResizeObserverCtor) return;
+        const observer = new ResizeObserverCtor(() => updateViewport(scrollNode));
+        observer.observe(scrollNode);
+        return () => observer.disconnect();
+    }, [open, scrollNode, updateViewport]);
 
     useLayoutEffect(() => {
-        if (!open || !scrollRef.current) return;
-        const scrollNode = scrollRef.current;
+        if (!open || !scrollNode) return;
         const ResizeObserverCtor = scrollNode.ownerDocument.defaultView?.ResizeObserver;
-        const updateViewport = () => {
-            setViewport({
-                top: scrollNode.scrollTop,
-                height: scrollNode.clientHeight || maxHeight,
-            });
-        };
-        updateViewport();
         if (!ResizeObserverCtor) return;
         const observer = new ResizeObserverCtor((entries) => {
             let measurementsChanged = false;
             for (const entry of entries) {
-                if (entry.target === scrollNode) {
-                    updateViewport();
-                    continue;
-                }
                 if (!(entry.target instanceof HTMLElement)) continue;
                 const id = entry.target.dataset.ouiPaginatedComboboxValue;
                 if (!id) continue;
@@ -319,14 +322,13 @@ export function PaginatedCombobox<T>({
             }
             if (measurementsChanged) setMeasurementVersion((current) => current + 1);
         });
-        observer.observe(scrollNode);
         for (const row of scrollNode.querySelectorAll<HTMLElement>(
             '[data-oui-paginated-combobox-value]',
         )) {
             observer.observe(row);
         }
         return () => observer.disconnect();
-    }, [maxHeight, open, virtualModel.end, virtualModel.start]);
+    }, [open, scrollNode, virtualModel.end, virtualModel.start]);
 
     const fetchPage = useCallback(
         async (page: number, search: string) => {
@@ -391,14 +393,14 @@ export function PaginatedCombobox<T>({
     useEffect(() => {
         if (!open || !hasNextPage || loadingNext || loadingInitial || error) return;
         const sentinel = sentinelRef.current;
-        if (!sentinel) return;
+        if (!scrollNode || !sentinel) return;
         const observer = new IntersectionObserver(
             (entries) => {
                 if (!entries[0]?.isIntersecting) return;
                 const nextPage = (lastPage?.page ?? pages.length) + 1;
                 void fetchPage(nextPage, debouncedSearch);
             },
-            { root: scrollRef.current, threshold: 0.1 },
+            { root: scrollNode, threshold: 0.1 },
         );
         observer.observe(sentinel);
         return () => observer.disconnect();
@@ -412,6 +414,7 @@ export function PaginatedCombobox<T>({
         loadingNext,
         open,
         pages.length,
+        scrollNode,
     ]);
 
     const clear = useCallback(() => {
@@ -620,19 +623,14 @@ export function PaginatedCombobox<T>({
                 ) : null}
             </div>
             <div
-                ref={scrollRef}
+                ref={setScrollNode}
                 id={listboxId}
                 role="listbox"
                 className="oui-combobox-scroll"
-                style={{ maxHeight }}
+                style={{ maxHeight, overflowAnchor: virtualModel.enabled ? 'none' : undefined }}
                 tabIndex={-1}
                 onKeyDown={handleKeyDown}
-                onScroll={(event) =>
-                    setViewport({
-                        top: event.currentTarget.scrollTop,
-                        height: event.currentTarget.clientHeight || maxHeight,
-                    })
-                }
+                onScroll={(event) => updateViewport(event.currentTarget)}
             >
                 {isInitialLoading ? (
                     <div className="oui-combobox-state">
