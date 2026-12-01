@@ -38,6 +38,69 @@ test('a wide dropdown uses viewport sizing outside a clipped table', async () =>
     assert.equal(popup.style.width, '520px');
 });
 
+test('layout shifts during pagination do not repeatedly update the virtual list', async (t) => {
+    const observers = new Map<Element, IntersectionObserverCallback>();
+    class Observer {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(target: Element) { observers.set(target, this.callback); }
+        disconnect() {
+            for (const [target, callback] of observers) {
+                if (callback === this.callback) observers.delete(target);
+            }
+        }
+    }
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver');
+    Object.defineProperty(globalThis, 'IntersectionObserver', { configurable: true, value: Observer });
+    t.after(() => {
+        if (previous) Object.defineProperty(globalThis, 'IntersectionObserver', previous);
+        else Reflect.deleteProperty(globalThis, 'IntersectionObserver');
+    });
+    const requestedPages: number[] = [];
+    const selected: number[] = [];
+    const user = userEvent.setup();
+    render(<OrcestrUiProvider locale="en">
+        <PaginatedCombobox<{id: number}> value={null} onChange={item => { if (item) selected.push(item.id); }}
+            getItemId={item => item.id} renderOption={item => `Carrier ${item.id}`} renderSelectedLabel={item => item.id}
+            loadPage={async page => {
+                requestedPages.push(page);
+                return { items: Array.from({length: 50}, (_, index) => ({id: (page - 1) * 50 + index + 1})),
+                    page, has_next: page < 3 };
+            }} />
+    </OrcestrUiProvider>);
+    await user.click(screen.getByRole('combobox', {name: 'Not selected'}));
+    await screen.findByText('Carrier 50');
+    const list = screen.getByRole('listbox', {hidden: true});
+    let scrollTop = 0;
+    let layoutShifting = false;
+    Object.defineProperty(list, 'scrollTop', {
+        configurable: true,
+        get: () => {
+            if (!layoutShifting) return scrollTop;
+            // Model scroll anchoring changing the measured offset when the window of rows is replaced.
+            const first = list.querySelector('[role="option"]')?.getAttribute('aria-posinset');
+            return first === '1' ? 1760 : 0;
+        },
+    });
+    const intersect = async () => {
+        await waitFor(() => assert.equal(observers.size, 1));
+        const [target, callback] = [...observers][0]!;
+        await act(async () => callback([{isIntersecting: true, target} as IntersectionObserverEntry], {} as IntersectionObserver));
+    };
+    layoutShifting = true;
+    await intersect();
+    layoutShifting = false;
+    assert.equal(list.querySelector('[role="option"]')?.getAttribute('aria-setsize'), '100');
+
+    scrollTop = 3800;
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+    await intersect();
+    scrollTop = 5600;
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+    await user.click(await screen.findByText('Carrier 150'));
+    assert.deepEqual(requestedPages, [1, 2, 3]);
+    assert.deepEqual(selected, [150]);
+});
+
 for (const retry of [false, true]) test(`failed next page preserves selectable rows; retry=${retry}`, async () => {
     const previous = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver');
     const observers: Array<{ target: Element | null; callback: IntersectionObserverCallback }> = [];
