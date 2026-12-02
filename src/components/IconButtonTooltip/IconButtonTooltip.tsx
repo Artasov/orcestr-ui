@@ -9,7 +9,7 @@ import { IconButton, type IconButtonProps } from '../IconButton/IconButton.js';
 import { Tooltip, type TooltipProps } from '../Tooltip/Tooltip.js';
 
 export type IconButtonTooltipProps = Omit<IconButtonProps, 'asChild' | 'children' | 'content'> &
-    Pick<TooltipProps, 'content' | 'side' | 'align' | 'delayDuration' | 'closeDelay'> & {
+    Pick<TooltipProps, 'content' | 'side' | 'align' | 'sideOffset' | 'delayDuration' | 'closeDelay'> & {
         ariaLabel?: string;
         iconSize?: number;
         tooltipClassName?: string;
@@ -29,6 +29,7 @@ export const IconButtonTooltip = forwardRef<HTMLButtonElement, IconButtonTooltip
             onClick,
             side,
             align,
+            sideOffset,
             delayDuration = onClick ? 300 : 200,
             closeDelay,
             tooltipClassName,
@@ -43,6 +44,7 @@ export const IconButtonTooltip = forwardRef<HTMLButtonElement, IconButtonTooltip
                 content={content}
                 side={side}
                 align={align}
+                sideOffset={sideOffset}
                 delayDuration={delayDuration}
                 closeDelay={closeDelay}
                 activateOnPress={!onClick}
