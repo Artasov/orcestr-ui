@@ -32,6 +32,7 @@ export type OrcestrUiCopy = {
         clearRange: string;
         clearSelectedValues: string;
         details: string;
+        actions?: string;
         decrease: string;
         increase: string;
         stepBy?: (step: string) => string;
@@ -87,7 +88,7 @@ export type OrcestrUiLocaleContextValue = {
 };
 
 type ResolvedOrcestrUiCopy = OrcestrUiCopy & {
-    common: OrcestrUiCopy['common'] & Required<Pick<OrcestrUiCopy['common'], 'stepBy' | 'stepModifiers'>>;
+    common: OrcestrUiCopy['common'] & Required<Pick<OrcestrUiCopy['common'], 'actions' | 'stepBy' | 'stepModifiers'>>;
 };
 type ResolvedLocaleContextValue = Omit<OrcestrUiLocaleContextValue, 'copy'> & { copy: ResolvedOrcestrUiCopy };
 
@@ -129,6 +130,7 @@ const ruCopy: ResolvedOrcestrUiCopy = {
         clearRange: 'Очистить диапазон',
         clearSelectedValues: 'Очистить выбранные значения',
         details: 'Подробности',
+        actions: 'Действия',
         decrease: 'Уменьшить',
         increase: 'Увеличить',
         stepBy: (step) => `на ${step}`,
@@ -206,6 +208,7 @@ const enCopy: ResolvedOrcestrUiCopy = {
         clearRange: 'Clear range',
         clearSelectedValues: 'Clear selected values',
         details: 'Details',
+        actions: 'Actions',
         decrease: 'Decrease',
         increase: 'Increase',
         stepBy: (step) => `by ${step}`,

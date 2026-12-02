@@ -63,16 +63,18 @@
     width: 26px
     height: 26px
 
+.oui-carousel-arrow,
+.oui-carousel .oui-carousel-arrow:not(:disabled):active
+    transform: translateY(-50%)
+
 .oui-carousel-arrow-previous
     left: 12px
-    transform: translateY(-50%)
 
     svg
         transform: translateX(-1px)
 
 .oui-carousel-arrow-next
     right: 12px
-    transform: translateY(-50%)
 
 .oui-carousel[data-arrows='hover']
     .oui-carousel-arrow
@@ -92,12 +94,18 @@
         transform: translate(0, -50%) scale(1)
 
 .oui-carousel-controls
+    position: absolute
+    z-index: 2
+    inset-inline: 0
+    inset-block-end: 12px
     display: flex
     align-items: center
     justify-content: center
     gap: 6px
-    min-height: 30px
-    margin-top: 10px
+    pointer-events: none
+
+    > *
+        pointer-events: auto
 
 .oui-carousel-dots
     display: flex

@@ -2,14 +2,14 @@
 
 import {
     Fragment,
-    useCallback,
     useEffect,
+    useId,
     useLayoutEffect,
     useMemo,
     useRef,
     useState,
     type CSSProperties,
-    type KeyboardEvent,
+    type KeyboardEvent as ReactKeyboardEvent,
     type ReactNode,
 } from 'react';
 import { LuChevronRight, LuInfo } from 'react-icons/lu';
@@ -31,6 +31,12 @@ import { Tooltip } from '../Tooltip/Tooltip.js';
 import { resolveMenuSubmenuPlacement, type MenuSubmenuPlacement } from './menuPlacement.js';
 
 export type MenuItem = OrcestrActionItem;
+
+function deferSubmenuEscape(event: KeyboardEvent) {
+    if (event.target instanceof HTMLElement && event.target.closest('[data-oui-menu-submenu]')) {
+        event.preventDefault();
+    }
+}
 
 export function Menu({
     trigger,
@@ -65,6 +71,7 @@ export function Menu({
                 side={side}
                 sideOffset={sideOffset}
                 collisionPadding={12}
+                onEscapeKeyDown={deferSubmenuEscape}
                 testId={testId}
             >
                 <MenuContent
@@ -100,13 +107,13 @@ export function MenuContent({
     autoFocus?: boolean;
     testId?: string;
 }) {
-    const inlineState = useInlineSubmenus();
+    const inlineSubmenus = useInlineMenuLayout();
     const reserveIconSpace = useMemo(() => menuHasIcons(items), [items]);
     return (
         <MenuList
             items={items}
             reserveIconSpace={reserveIconSpace}
-            inlineState={inlineState}
+            inlineSubmenus={inlineSubmenus}
             close={close}
             requestConfirmation={requestConfirmation}
             autoFocus={autoFocus}
@@ -118,21 +125,29 @@ export function MenuContent({
 function MenuList({
     items,
     reserveIconSpace,
-    inlineState,
+    inlineSubmenus,
     close,
     requestConfirmation,
     autoFocus = false,
+    onBack,
+    id,
+    labelledBy,
     testId,
 }: {
     items: ReadonlyArray<MenuItem>;
     reserveIconSpace: boolean;
-    inlineState: InlineSubmenuState;
+    inlineSubmenus: boolean;
     close: () => void;
     requestConfirmation: (item: MenuItem) => void;
     autoFocus?: boolean;
+    onBack?: () => void;
+    id?: string;
+    labelledBy?: string;
     testId?: string;
 }) {
     const listRef = useRef<HTMLDivElement | null>(null);
+    const listId = useId();
+    const [submenu, setSubmenu] = useState<{ key: string; focus: boolean } | null>(null);
     const navigationItems = useMemo(
         () =>
             items.map((item) => ({
@@ -142,19 +157,29 @@ function MenuList({
             })),
         [items],
     );
-    const navigation = useListNavigation(navigationItems, { highlightFirst: false });
-    const highlightedKey = navigation.highlightedValue;
+    const navigation = useListNavigation(navigationItems, { highlightFirst: autoFocus && Boolean(onBack) });
+    const highlightedIndex = items.findIndex((item) => item.key === navigation.highlightedValue);
+    const highlightedItem = items[highlightedIndex];
 
-    useEffect(() => {
-        if (autoFocus) listRef.current?.focus();
+    useLayoutEffect(() => {
+        if (autoFocus) listRef.current?.focus({ preventScroll: true });
     }, [autoFocus]);
 
-    const selectHighlighted = useCallback(() => {
-        if (highlightedKey === null) return;
-        const item = items.find((candidate) => candidate.key === highlightedKey);
-        if (!item || isActionItemDisabled(item)) return;
+    const closeSubmenu = () => {
+        setSubmenu(null);
+        listRef.current?.focus({ preventScroll: true });
+    };
+
+    const openSubmenu = (key: string) => {
+        navigation.setHighlightedValue(key);
+        setSubmenu({ key, focus: true });
+    };
+
+    const selectItem = (item: MenuItem) => {
+        if (isActionItemDisabled(item)) return;
         if (item.children?.length) {
-            inlineState.toggle(item.key);
+            if (submenu?.key === item.key && submenu.focus) closeSubmenu();
+            else openSubmenu(item.key);
             return;
         }
         if (item.confirm) {
@@ -164,7 +189,7 @@ function MenuList({
         }
         item.onSelect?.();
         close();
-    }, [close, highlightedKey, inlineState, items, requestConfirmation]);
+    };
 
     const handleTypeahead = useTypeahead((query) => {
         const match = navigation.enabledItems.find((item) =>
@@ -173,49 +198,64 @@ function MenuList({
         if (match) navigation.setHighlightedValue(match.value);
     });
 
-    const handleKeyDown = useCallback(
-        (event: KeyboardEvent<HTMLDivElement>) => {
-            switch (event.key) {
-                case 'ArrowDown':
+    const handleKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+        if (event.target instanceof HTMLElement && event.target.closest('[role="menu"]') !== event.currentTarget) return;
+        switch (event.key) {
+            case 'ArrowDown':
+                event.preventDefault();
+                navigation.move(1);
+                break;
+            case 'ArrowUp':
+                event.preventDefault();
+                navigation.move(-1);
+                break;
+            case 'Home':
+                event.preventDefault();
+                navigation.first();
+                break;
+            case 'End':
+                event.preventDefault();
+                navigation.last();
+                break;
+            case 'ArrowRight':
+                if (highlightedItem?.children?.length) {
                     event.preventDefault();
-                    navigation.move(1);
-                    break;
-                case 'ArrowUp':
+                    openSubmenu(highlightedItem.key);
+                }
+                break;
+            case 'ArrowLeft':
+                if (onBack) {
                     event.preventDefault();
-                    navigation.move(-1);
-                    break;
-                case 'Home':
-                    event.preventDefault();
-                    navigation.first();
-                    break;
-                case 'End':
-                    event.preventDefault();
-                    navigation.last();
-                    break;
-                case 'Enter':
-                case ' ':
-                    event.preventDefault();
-                    selectHighlighted();
-                    break;
-                case 'Escape':
-                    event.preventDefault();
-                    close();
-                    break;
-                default:
-                    if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
-                        handleTypeahead(event.key);
-                    }
-            }
-        },
-        [close, handleTypeahead, navigation, selectHighlighted],
-    );
+                    onBack();
+                }
+                break;
+            case 'Enter':
+            case ' ':
+                event.preventDefault();
+                if (highlightedItem) selectItem(highlightedItem);
+                break;
+            case 'Escape':
+                if (event.defaultPrevented && !onBack) break;
+                event.preventDefault();
+                (onBack ?? close)();
+                break;
+            default:
+                if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
+                    handleTypeahead(event.key);
+                }
+        }
+    };
 
     return (
         <div
             ref={listRef}
+            id={id}
             className="oui-menu-list"
             role="menu"
-            tabIndex={0}
+            tabIndex={onBack ? -1 : 0}
+            aria-labelledby={labelledBy}
+            aria-activedescendant={highlightedIndex >= 0 ? `${listId}-${highlightedIndex}` : undefined}
+            data-oui-menu-submenu={onBack ? '' : undefined}
             data-testid={testId}
             onKeyDown={handleKeyDown}
         >
@@ -226,13 +266,29 @@ function MenuList({
                     ) : null}
                     <MenuRow
                         item={item}
+                        id={`${listId}-${index}`}
                         reserveIconSpace={reserveIconSpace}
-                        inlineState={inlineState}
+                        inlineSubmenus={inlineSubmenus}
+                        submenuOpen={submenu?.key === item.key}
+                        submenuFocused={submenu?.key === item.key && submenu.focus}
                         close={close}
                         requestConfirmation={requestConfirmation}
-                        highlighted={highlightedKey === item.key}
-                        setHighlighted={() => navigation.setHighlightedValue(item.key)}
-                        clearHighlighted={navigation.reset}
+                        highlighted={highlightedIndex === index}
+                        onHover={() => {
+                            if (inlineSubmenus || (submenu?.key === item.key && submenu.focus)) return;
+                            navigation.setHighlightedValue(item.key);
+                            if (submenu?.focus) listRef.current?.focus({ preventScroll: true });
+                            setSubmenu(item.children?.length && !isActionItemDisabled(item)
+                                ? { key: item.key, focus: false }
+                                : null);
+                        }}
+                        onHoverEnd={() => {
+                            if (inlineSubmenus || submenu?.focus) return;
+                            navigation.reset();
+                            if (submenu?.key === item.key) setSubmenu(null);
+                        }}
+                        onSelect={() => selectItem(item)}
+                        onSubmenuBack={closeSubmenu}
                         testId={testId ? `${testId}-${item.key}` : undefined}
                     />
                 </Fragment>
@@ -243,39 +299,48 @@ function MenuList({
 
 function MenuRow({
     item,
+    id,
     reserveIconSpace,
-    inlineState,
+    inlineSubmenus,
+    submenuOpen,
+    submenuFocused,
     close,
     requestConfirmation,
     highlighted,
-    setHighlighted,
-    clearHighlighted,
+    onHover,
+    onHoverEnd,
+    onSelect,
+    onSubmenuBack,
     testId,
 }: {
     item: MenuItem;
+    id: string;
     reserveIconSpace: boolean;
-    inlineState: InlineSubmenuState;
+    inlineSubmenus: boolean;
+    submenuOpen: boolean;
+    submenuFocused: boolean;
     close: () => void;
     requestConfirmation: (item: MenuItem) => void;
     highlighted: boolean;
-    setHighlighted: () => void;
-    clearHighlighted: () => void;
+    onHover: () => void;
+    onHoverEnd: () => void;
+    onSelect: () => void;
+    onSubmenuBack: () => void;
     testId?: string;
 }) {
     const rowRef = useRef<HTMLDivElement | null>(null);
     const submenuRef = useRef<HTMLDivElement | null>(null);
-    const [hoverOpen, setHoverOpen] = useState(false);
     const [submenuPlacement, setSubmenuPlacement] = useState<MenuSubmenuPlacement>({
         side: 'right',
         shiftX: 0,
         shiftY: 0,
     });
     const hasChildren = Boolean(item.children?.length);
-    const inlineOpen = inlineState.openSubmenus.has(item.key);
-    const submenuPresence = usePresence(hoverOpen, 180);
+    const submenuPresence = usePresence(submenuOpen && !inlineSubmenus, 180);
+    const submenuId = `${id}-submenu`;
 
     useLayoutEffect(() => {
-        if (!submenuPresence.present || inlineState.inlineSubmenus) return;
+        if (!submenuPresence.present || inlineSubmenus) return;
 
         const updatePlacement = () => {
             const row = rowRef.current;
@@ -309,47 +374,49 @@ function MenuRow({
             window.removeEventListener('resize', updatePlacement);
             window.removeEventListener('scroll', updatePlacement, true);
         };
-    }, [inlineState.inlineSubmenus, submenuPresence.present]);
+    }, [inlineSubmenus, submenuPresence.present]);
+
+    const submenu = hasChildren && item.children ? (
+        <MenuList
+            items={item.children}
+            reserveIconSpace={menuHasIcons(item.children)}
+            inlineSubmenus={inlineSubmenus}
+            close={close}
+            requestConfirmation={requestConfirmation}
+            autoFocus={submenuFocused}
+            onBack={onSubmenuBack}
+            id={submenuId}
+            labelledBy={id}
+            testId={testId ? `${testId}-subitems` : undefined}
+        />
+    ) : null;
 
     return (
         <div
             ref={rowRef}
             className="oui-menu-row"
             data-submenu-side={hasChildren ? submenuPlacement.side : undefined}
-            onMouseEnter={() => {
-                setHighlighted();
-                setHoverOpen(true);
-            }}
-            onMouseLeave={() => {
-                setHoverOpen(false);
-                clearHighlighted();
-            }}
+            onMouseEnter={onHover}
+            onMouseLeave={onHoverEnd}
         >
             <button
                 type="button"
+                id={id}
                 className="oui-menu-item"
                 data-tone={item.tone}
                 data-highlighted={highlighted ? 'true' : undefined}
-                data-submenu-state={inlineOpen || hoverOpen ? 'open' : 'closed'}
+                data-submenu-state={submenuOpen ? 'open' : 'closed'}
                 data-loading={item.loading ? 'true' : undefined}
                 data-testid={testId}
                 aria-busy={item.loading ? 'true' : undefined}
+                aria-haspopup={hasChildren ? 'menu' : undefined}
+                aria-expanded={hasChildren ? submenuOpen : undefined}
+                aria-controls={submenuOpen ? submenuId : undefined}
                 disabled={isActionItemDisabled(item)}
                 tabIndex={-1}
                 onClick={(event) => {
                     event.stopPropagation();
-                    if (isActionItemDisabled(item)) return;
-                    if (hasChildren) {
-                        inlineState.toggle(item.key);
-                        return;
-                    }
-                    if (item.confirm) {
-                        close();
-                        requestConfirmation(item);
-                        return;
-                    }
-                    item.onSelect?.();
-                    close();
+                    onSelect();
                 }}
                 role="menuitem"
             >
@@ -358,23 +425,10 @@ function MenuRow({
                     <LuChevronRight className="oui-menu-sub-chevron" size={15} aria-hidden />
                 ) : null}
             </button>
-            {hasChildren && item.children ? (
-                inlineState.inlineSubmenus ? (
-                    <div
-                        className="oui-menu-inline-subitems"
-                        data-state={inlineOpen ? 'open' : 'closed'}
-                    >
-                        {inlineOpen ? (
-                            <MenuList
-                                items={item.children}
-                                reserveIconSpace={menuHasIcons(item.children)}
-                                inlineState={inlineState}
-                                close={close}
-                                requestConfirmation={requestConfirmation}
-                                autoFocus={false}
-                                testId={testId ? `${testId}-subitems` : undefined}
-                            />
-                        ) : null}
+            {submenu ? (
+                inlineSubmenus ? (
+                    <div className="oui-menu-inline-subitems" data-state={submenuOpen ? 'open' : 'closed'}>
+                        {submenuOpen ? submenu : null}
                     </div>
                 ) : submenuPresence.present ? (
                     <div
@@ -382,6 +436,8 @@ function MenuRow({
                         className="oui-menu-subcontent oui-popover-content"
                         data-state={submenuPresence.state}
                         data-side={submenuPlacement.side}
+                        aria-hidden={!submenuOpen}
+                        inert={!submenuOpen}
                         data-testid={testId ? `${testId}-subcontent` : undefined}
                         style={
                             {
@@ -390,15 +446,7 @@ function MenuRow({
                             } as CSSProperties
                         }
                     >
-                        <MenuList
-                            items={item.children}
-                            reserveIconSpace={menuHasIcons(item.children)}
-                            inlineState={inlineState}
-                            close={close}
-                            requestConfirmation={requestConfirmation}
-                            autoFocus={false}
-                            testId={testId ? `${testId}-subitems` : undefined}
-                        />
+                        {submenu}
                     </div>
                 ) : null
             ) : null}
@@ -450,16 +498,8 @@ function MenuItemContent({
     );
 }
 
-type InlineSubmenuState = {
-    inlineSubmenus: boolean;
-    openSubmenus: ReadonlySet<string>;
-    toggle: (key: string) => void;
-    reset: () => void;
-};
-
-function useInlineSubmenus(): InlineSubmenuState {
+function useInlineMenuLayout() {
     const [inlineSubmenus, setInlineSubmenus] = useState(false);
-    const [openSubmenus, setOpenSubmenus] = useState<ReadonlySet<string>>(() => new Set());
 
     useEffect(() => {
         const media = window.matchMedia('(max-width: 640px), (pointer: coarse)');
@@ -469,19 +509,7 @@ function useInlineSubmenus(): InlineSubmenuState {
         return () => media.removeEventListener('change', update);
     }, []);
 
-    return {
-        inlineSubmenus,
-        openSubmenus,
-        toggle: (key) => {
-            setOpenSubmenus((current) => {
-                const next = new Set(current);
-                if (next.has(key)) next.delete(key);
-                else next.add(key);
-                return next;
-            });
-        },
-        reset: () => setOpenSubmenus(new Set()),
-    };
+    return inlineSubmenus;
 }
 
 function menuHasIcons(items: ReadonlyArray<MenuItem>): boolean {

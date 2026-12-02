@@ -45,6 +45,7 @@ export const navGroups: ExampleNavGroup[] = [
             { id: 'icon-text-buttons-example', label: 'Icon text buttons' },
             { id: 'icon-buttons-example', label: 'Icon buttons' },
             { id: 'context-menu-example', label: 'Context menu' },
+            { id: 'action-patterns-example', label: 'Action menus and tooltips' },
             { id: 'state-card-example', label: 'StateCard' },
             { id: 'badges-example', label: 'Badge' },
         ],

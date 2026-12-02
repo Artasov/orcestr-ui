@@ -46,8 +46,16 @@ export function ContextMenu({
     const [confirmItem, setConfirmItem] = useState<MenuItem | null>(null);
     const layerRef = useRef<HTMLDivElement | null>(null);
     const triggerRef = useRef<HTMLElement | null>(null);
+    const previousFocusRef = useRef<HTMLElement | null>(null);
     const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
     const close = useCallback(() => setPoint(null), []);
+    const closeWithFocus = useCallback(() => {
+        close();
+        triggerRef.current?.focus({ preventScroll: true });
+        if (document.activeElement !== triggerRef.current) {
+            previousFocusRef.current?.focus({ preventScroll: true });
+        }
+    }, [close]);
     const layerIndex = useOverlayLayerIndex(point !== null);
 
     useEffect(() => {
@@ -58,7 +66,10 @@ export function ContextMenu({
             close();
         };
         const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') close();
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            if (event.target instanceof HTMLElement && event.target.closest('[data-oui-menu-submenu]')) return;
+            event.preventDefault();
+            closeWithFocus();
         };
         const handleViewportChange = () => close();
         document.addEventListener('pointerdown', handlePointerDown, true);
@@ -71,7 +82,7 @@ export function ContextMenu({
             window.removeEventListener('resize', handleViewportChange);
             window.removeEventListener('scroll', handleViewportChange, true);
         };
-    }, [close, point]);
+    }, [close, closeWithFocus, point]);
 
     useLayoutEffect(() => {
         if (!point || !layerRef.current) {
@@ -87,25 +98,29 @@ export function ContextMenu({
     }, [point]);
 
     const childProps = children.props;
+    const openAt = (x: number, y: number) => {
+        if (!point) {
+            previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        }
+        setPoint({ x, y });
+    };
+
     const trigger = cloneElement(children, {
         ref: composeRefs(childProps.ref, triggerRef),
         onContextMenu: (event: MouseEvent<HTMLElement>) => {
             childProps.onContextMenu?.(event);
-            if (event.defaultPrevented) return;
+            if (event.defaultPrevented || items.length === 0) return;
             event.preventDefault();
             const rect = event.currentTarget.getBoundingClientRect();
-            setPoint({
-                x: event.clientX || rect.left + 8,
-                y: event.clientY || rect.top + 8,
-            });
+            openAt(event.clientX || rect.left + 8, event.clientY || rect.top + 8);
         },
         onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
             childProps.onKeyDown?.(event);
-            if (event.defaultPrevented) return;
+            if (event.defaultPrevented || items.length === 0) return;
             if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
             event.preventDefault();
             const rect = event.currentTarget.getBoundingClientRect();
-            setPoint({ x: rect.left + 8, y: rect.top + 8 });
+            openAt(rect.left + 8, rect.top + 8);
         },
     });
 
@@ -134,7 +149,7 @@ export function ContextMenu({
                     >
                         <MenuContent
                             items={items}
-                            close={close}
+                            close={closeWithFocus}
                             requestConfirmation={setConfirmItem}
                             testId={testId ? `${testId}-list` : undefined}
                         />

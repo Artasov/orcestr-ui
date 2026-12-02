@@ -31,7 +31,7 @@
     flex-direction: column
     overflow: hidden
     color: var(--oui-text)
-    background: var(--oui-panel)
+    background: var(--oui-bg)
     border: 1px solid var(--oui-border)
     box-shadow: var(--oui-shadow-overlay)
     pointer-events: auto
@@ -47,12 +47,14 @@
 .oui-drawer-panel[data-side="left"]
     left: 0
     border-left: 0
+    border-right-color: var(--oui-border-strong)
     border-radius: 0 var(--oui-radius-xl) var(--oui-radius-xl) 0
     transform: translateX(-105%)
 
 .oui-drawer-panel[data-side="right"]
     right: 0
     border-right: 0
+    border-left-color: var(--oui-border-strong)
     border-radius: var(--oui-radius-xl) 0 0 var(--oui-radius-xl)
     transform: translateX(105%)
 
@@ -66,12 +68,14 @@
 .oui-drawer-panel[data-side="top"]
     top: 0
     border-top: 0
+    border-bottom-color: var(--oui-border-strong)
     border-radius: 0 0 var(--oui-radius-xl) var(--oui-radius-xl)
     transform: translateY(-105%)
 
 .oui-drawer-panel[data-side="bottom"]
     bottom: 0
     border-bottom: 0
+    border-top-color: var(--oui-border-strong)
     border-radius: var(--oui-radius-xl) var(--oui-radius-xl) 0 0
     transform: translateY(105%)
 

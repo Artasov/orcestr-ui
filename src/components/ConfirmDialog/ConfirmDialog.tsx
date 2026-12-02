@@ -1,11 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { Children, type ReactNode } from 'react';
 import { LuX } from 'react-icons/lu';
 
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import type { Tone } from '../../theme/systemProps.js';
-import { Button } from '../Button/Button.js';
+import { Button, type ButtonVariant } from '../Button/Button.js';
 import { Flex } from '../Flex/Flex.js';
 import { IconButton } from '../IconButton/IconButton.js';
 import { Modal, type ModalProps } from '../Modal/Modal.js';
@@ -22,11 +22,13 @@ export type ConfirmDialogProps = {
     children?: ReactNode;
     confirmLabel?: ReactNode;
     cancelLabel?: ReactNode;
+    cancelVariant?: ButtonVariant;
     tone?: ConfirmDialogTone;
     loading?: boolean;
     confirmDisabled?: boolean;
     cancelDisabled?: boolean;
     closeOnOverlayClick?: boolean;
+    showClose?: boolean;
     maxWidth?: ModalProps['maxWidth'];
     testId?: string;
     onConfirm: () => void;
@@ -42,11 +44,13 @@ export function ConfirmDialog({
     children,
     confirmLabel,
     cancelLabel,
+    cancelVariant = 'surface',
     tone = 'neutral',
     loading = false,
     confirmDisabled = false,
     cancelDisabled = false,
     closeOnOverlayClick,
+    showClose = true,
     maxWidth = 420,
     testId,
     onConfirm,
@@ -56,6 +60,8 @@ export function ConfirmDialog({
     const actualCancelLabel = cancelLabel ?? copy.common.close;
     const actualConfirmLabel = confirmLabel ?? copy.common.save;
     const canClose = !loading && !cancelDisabled;
+    const hasHeader = Boolean(title || description);
+    const hasCloseButton = hasHeader && showClose;
 
     const cancel = () => {
         if (!canClose) return;
@@ -74,10 +80,11 @@ export function ConfirmDialog({
                 cancel();
             }}
             maxWidth={maxWidth}
+            contentClassName="oui-confirm-dialog"
             closeOnOverlayClick={closeOnOverlayClick ?? canClose}
             testId={testId}
         >
-            {title || description ? (
+            {hasHeader ? (
                 <Modal.Header>
                     <div className="oui-modal-title-wrap">
                         {title ? <h2 className="oui-modal-title">{title}</h2> : null}
@@ -85,33 +92,35 @@ export function ConfirmDialog({
                             <p className="oui-modal-description">{description}</p>
                         ) : null}
                     </div>
-                    <IconButton
+                    {hasCloseButton ? <IconButton
                         v="ghost"
                         icon={<LuX size={18} />}
                         aria-label={copy.common.close}
                         disabled={!canClose}
                         onClick={cancel}
-                    />
+                    /> : null}
                 </Modal.Header>
             ) : null}
-            <Modal.Body>
+            {message || Children.toArray(children).length > 0 ? <Modal.Body>
                 {message ? (
                     <Text as="p" tone="muted" lh={1.5}>
                         {message}
                     </Text>
                 ) : null}
                 {children}
-            </Modal.Body>
+            </Modal.Body> : null}
             <Modal.Footer>
                 <Flex g={2} j="e" w="100%">
-                    <Button
-                        v="surface"
-                        onClick={cancel}
-                        disabled={!canClose}
-                        testId={testId ? `${testId}-cancel` : undefined}
-                    >
-                        {actualCancelLabel}
-                    </Button>
+                    {!hasCloseButton ? (
+                        <Button
+                            v={cancelVariant}
+                            onClick={cancel}
+                            disabled={!canClose}
+                            testId={testId ? `${testId}-cancel` : undefined}
+                        >
+                            {actualCancelLabel}
+                        </Button>
+                    ) : null}
                     <Button
                         tone={tone}
                         loading={loading}

@@ -73,6 +73,7 @@ export type PopoverProps = SystemProps &
         contentStyle?: CSSProperties;
         contentRef?: Ref<HTMLDivElement>;
         onOpenAutoFocus?: (event: OpenAutoFocusEvent) => void;
+        onEscapeKeyDown?: (event: KeyboardEvent) => void;
         onInteractOutside?: (event: Event) => void;
         testId?: string;
     };
@@ -97,6 +98,7 @@ export function Popover({
     contentRef: externalContentRef,
     style: contentStyleProp,
     onOpenAutoFocus,
+    onEscapeKeyDown,
     onInteractOutside,
     testId,
     ...props
@@ -219,6 +221,8 @@ export function Popover({
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key !== 'Escape' || event.defaultPrevented) return;
             if (branches.current.size > 0) return;
+            onEscapeKeyDown?.(event);
+            if (event.defaultPrevented) return;
             event.preventDefault();
             closeDisclosure();
         };
@@ -227,7 +231,7 @@ export function Popover({
             document.removeEventListener('keydown', onKeyDown, true);
             previousFocusRef.current?.focus?.();
         };
-    }, [closeDisclosure, isOpen, onOpenAutoFocus, overlay.portalReady]);
+    }, [closeDisclosure, isOpen, onEscapeKeyDown, onOpenAutoFocus, overlay.portalReady]);
 
     const handleTriggerClick = useCallback(
         (event: ReactMouseEvent<HTMLElement>) => {

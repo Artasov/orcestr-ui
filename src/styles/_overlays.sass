@@ -296,9 +296,6 @@
     font-weight: 650
     padding: 0 5px
 
-.oui-menu-item[data-tone="danger"]
-    color: var(--oui-danger-base)
-
 .oui-menu-separator
     height: 1px
     margin: 5px 4px
@@ -340,16 +337,19 @@
     flex-direction: column
     overflow: hidden
     color: var(--oui-text)
-    background: var(--oui-modal-bg, var(--oui-panel))
+    background: var(--oui-modal-bg, var(--oui-bg))
     border: 1px solid var(--oui-modal-border-color, var(--oui-border))
     border-radius: var(--oui-modal-radius, 12px)
-    box-shadow: var(--oui-modal-shadow, var(--oui-shadow-md))
+    box-shadow: var(--oui-modal-shadow, var(--oui-shadow-overlay))
     opacity: 0
     cursor: default
     filter: blur(14px)
     transform: scale(.82)
     transform-origin: center
     will-change: opacity, transform, filter
+
+.oui-confirm-dialog .oui-modal-header + .oui-modal-footer
+    border-top: 0
 
 .oui-dialog-content
     overflow: auto
@@ -389,16 +389,17 @@
 .oui-modal-header,
 .oui-modal-footer
     display: flex
-    align-items: flex-start
+    align-items: center
     justify-content: space-between
     gap: 16px
-    padding: 16px 18px
+    padding-inline: 18px
 
 .oui-modal-header
+    padding-block: 10px
     border-bottom: 1px solid var(--oui-border)
 
 .oui-modal-footer
-    align-items: center
+    padding-block: 16px
     border-top: 1px solid var(--oui-border)
 
 .oui-modal-title-wrap
@@ -707,9 +708,6 @@
     padding: 4px
     border-radius: 10px
 
-.oui-menu-row:not(:hover) > .oui-menu-subcontent
-    pointer-events: none
-
 .oui-menu-inline-subitems
     display: none
     padding-left: 18px
@@ -720,14 +718,20 @@
     gap: 4px
 
 .oui-menu-item[data-tone="danger"]
-    color: var(--oui-danger-base)
+    color: var(--oui-danger-text)
 
 .oui-menu-item[data-tone="danger"] .oui-menu-icon
-    color: var(--oui-danger-base)
+    color: inherit
 
-.oui-menu-item[data-tone="danger"]:hover,
-.oui-menu-item[data-tone="danger"]:focus-visible
-    background: var(--oui-danger-surface)
+.oui-menu-item[data-tone="danger"]:not(:disabled):is(:hover, :focus-visible, :active, [data-highlighted="true"])
+    color: var(--oui-danger-contrast, #fff)
+    background: color-mix(in srgb, var(--oui-danger-base) 88%, #000)
+
+    .oui-menu-description,
+    .oui-menu-shortcut,
+    .oui-menu-sub-chevron,
+    .oui-menu-info
+        color: inherit
 
 .oui-context-menu-content
     position: fixed

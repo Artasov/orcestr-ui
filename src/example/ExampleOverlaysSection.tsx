@@ -181,9 +181,6 @@ export function OverlaysSection({
                 description="Drawer uses the same overlay stack and focus behavior."
                 footer={
                     <Flex g={2} j="e">
-                        <Button v="surface" onClick={() => setDrawerOpen(false)}>
-                            Close
-                        </Button>
                         <Button>Apply</Button>
                     </Flex>
                 }
