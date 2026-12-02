@@ -6,7 +6,7 @@ import type { OrcestrUiCopy } from '../../locale/LocaleProvider.js';
 
 const restoreDom = setupDom();
 const { cleanup, fireEvent, render, screen } = await import('@testing-library/react');
-const { useState } = await import('react');
+const { act, useState } = await import('react');
 const { OrcestrUiProvider } = await import('../../provider/OrcestrUiProvider.js');
 const { StepperInput } = await import('./StepperInput.js');
 afterEach(cleanup);
@@ -140,19 +140,27 @@ test('readonly, disabled, size and full-width props preserve native field access
     assert.equal((screen.getByRole('spinbutton') as HTMLInputElement).disabled, true);
 });
 
-test('shared step tooltips are localized, customizable and can be completely disabled', async () => {
+test('shared step tooltips are localized, customizable and can be completely disabled', context => {
+    context.mock.timers.enable({apis: ['setTimeout']});
+    const hoverStep = (button: HTMLElement) => {
+        act(() => {
+            fireEvent.mouseEnter(button);
+            context.mock.timers.tick(300);
+        });
+    };
     const props = {value: 1, onChange() {}, step: 0.1, shiftStep: 1, ctrlShiftStep: 10};
     const view = render(<OrcestrUiProvider locale="ru"><StepperInput {...props} /></OrcestrUiProvider>);
     const decrease = screen.getByRole('button', {name: 'Уменьшить'});
-    assert.equal(decrease.hasAttribute('title'), false); fireEvent.mouseEnter(decrease);
-    assert.match((await screen.findByRole('tooltip', {hidden: true})).textContent ?? '', /Уменьшить на 0,1.*Shift: 1.*Ctrl\/Cmd \+ Shift: 10/);
+    assert.equal(decrease.hasAttribute('title'), false);
+    hoverStep(decrease);
+    assert.match(screen.getByRole('tooltip', {hidden: true}).textContent ?? '', /Уменьшить на 0,1.*Shift: 1.*Ctrl\/Cmd \+ Shift: 10/);
     view.rerender(<OrcestrUiProvider locale="en"><StepperInput {...props} showStepTooltips={false} /></OrcestrUiProvider>);
-    fireEvent.mouseEnter(screen.getByRole('button', {name: 'Decrease'}));
+    hoverStep(screen.getByRole('button', {name: 'Decrease'}));
     assert.equal(screen.queryByRole('tooltip', {hidden: true}), null);
     view.rerender(<OrcestrUiProvider locale="en"><StepperInput {...props} /></OrcestrUiProvider>);
-    fireEvent.mouseEnter(screen.getByRole('button', {name: 'Decrease'}));
-    assert.match((await screen.findByRole('tooltip', {hidden: true})).textContent ?? '', /Decrease by 0\.1.*Shift: 1.*Ctrl\/Cmd \+ Shift: 10/);
+    hoverStep(screen.getByRole('button', {name: 'Decrease'}));
+    assert.match(screen.getByRole('tooltip', {hidden: true}).textContent ?? '', /Decrease by 0\.1.*Shift: 1.*Ctrl\/Cmd \+ Shift: 10/);
     view.rerender(<OrcestrUiProvider locale="en"><StepperInput key="custom" {...props} stepTooltip={({direction, shiftStep, locale}) => `${direction} ${shiftStep} ${locale}`} /></OrcestrUiProvider>);
-    fireEvent.mouseEnter(screen.getByRole('button', {name: 'Increase'}));
-    assert.equal((await screen.findByRole('tooltip', {hidden: true})).textContent, 'increase 1 en');
+    hoverStep(screen.getByRole('button', {name: 'Increase'}));
+    assert.equal(screen.getByRole('tooltip', {hidden: true}).textContent, 'increase 1 en');
 });
