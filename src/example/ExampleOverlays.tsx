@@ -6,7 +6,6 @@ import { LuX } from 'react-icons/lu';
 import {
     Button,
     CommandPalette,
-    Flex,
     Field,
     IconButton,
     Modal,
@@ -51,7 +50,9 @@ function ExampleModal({
                 />
             </Modal.Header>
             <Modal.Body>{children}</Modal.Body>
-            {footer ? <Modal.Footer>{footer}</Modal.Footer> : null}
+            {footer ? (
+                <Modal.Footer style={{ justifyContent: 'flex-end' }}>{footer}</Modal.Footer>
+            ) : null}
         </Modal>
     );
 }
@@ -114,14 +115,7 @@ export function ExampleOverlays({
                 onOpenChange={setModalOpen}
                 title="Custom modal"
                 description="First modal layer with the default theme blur backdrop."
-                footer={
-                    <Flex g={2} j="e" w="100%">
-                        <Button v="surface" onClick={() => setModalOpen(false)}>
-                            Close
-                        </Button>
-                        <Button onClick={() => setNestedOpen(true)}>Open nested</Button>
-                    </Flex>
-                }
+                footer={<Button onClick={() => setNestedOpen(true)}>Open nested</Button>}
             >
                 <Stack g={3}>
                     <Text color="var(--oui-muted)" lh={1.5}>
@@ -164,12 +158,7 @@ export function ExampleOverlays({
                 radius={10}
                 shadow="0 24px 90px rgb(0 0 0 / 44%)"
                 footer={
-                    <Flex g={2} j="e" w="100%">
-                        <Button v="surface" onClick={() => setBlurModalOpen(false)}>
-                            Close
-                        </Button>
-                        <Button onClick={() => setBlurNestedOpen(true)}>Open nested blur</Button>
-                    </Flex>
+                    <Button onClick={() => setBlurNestedOpen(true)}>Open nested blur</Button>
                 }
             >
                 <Stack g={3}>
@@ -195,12 +184,7 @@ export function ExampleOverlays({
                 borderColor="color-mix(in srgb, var(--oui-primary-base) 38%, var(--oui-border))"
                 radius={10}
                 footer={
-                    <Flex g={2} j="e" w="100%">
-                        <Button v="surface" onClick={() => setBlurNestedOpen(false)}>
-                            Close
-                        </Button>
-                        <Button onClick={() => setBlurFinalOpen(true)}>Open final blur</Button>
-                    </Flex>
+                    <Button onClick={() => setBlurFinalOpen(true)}>Open final blur</Button>
                 }
             >
                 <Stack g={3}>
@@ -245,13 +229,9 @@ export function ExampleOverlays({
                 overlayBlur={4}
                 animationDuration="160ms"
             >
-                <Stack g={3}>
-                    <Text color="var(--oui-muted)" lh={1.5}>
-                        This variant opens and closes quickly while still animating the backdrop
-                        blur.
-                    </Text>
-                    <Button onClick={() => setFastModalOpen(false)}>Close</Button>
-                </Stack>
+                <Text color="var(--oui-muted)" lh={1.5}>
+                    This variant opens and closes quickly while still animating the backdrop blur.
+                </Text>
             </ExampleModal>
 
             <ExampleModal
@@ -267,13 +247,10 @@ export function ExampleOverlays({
                 borderColor="color-mix(in srgb, var(--oui-primary-base) 42%, var(--oui-border))"
                 radius={10}
             >
-                <Stack g={3}>
-                    <Text color="var(--oui-muted)" lh={1.5}>
-                        The backdrop blur should build up and fade out gradually during the whole
-                        animation.
-                    </Text>
-                    <Button onClick={() => setSlowModalOpen(false)}>Close</Button>
-                </Stack>
+                <Text color="var(--oui-muted)" lh={1.5}>
+                    The backdrop blur should build up and fade out gradually during the whole
+                    animation.
+                </Text>
             </ExampleModal>
 
             <ExampleModal
@@ -287,12 +264,9 @@ export function ExampleOverlays({
                 overlayBlur={4}
                 animation="rise"
             >
-                <Stack g={3}>
-                    <Text color="var(--oui-muted)" lh={1.5}>
-                        This variant uses a small scale and vertical movement without content blur.
-                    </Text>
-                    <Button onClick={() => setRiseModalOpen(false)}>Close</Button>
-                </Stack>
+                <Text color="var(--oui-muted)" lh={1.5}>
+                    This variant uses a small scale and vertical movement without content blur.
+                </Text>
             </ExampleModal>
 
             <ExampleModal
@@ -307,20 +281,15 @@ export function ExampleOverlays({
                 borderColor="color-mix(in srgb, var(--oui-danger-base) 46%, var(--oui-border))"
                 radius={8}
                 footer={
-                    <Flex g={2} j="e" w="100%">
-                        <Button v="surface" onClick={() => setDangerModalOpen(false)}>
-                            Cancel
-                        </Button>
-                        <Button
-                            tone="danger"
-                            onClick={() => {
-                                setDangerModalOpen(false);
-                                onToast('Danger action confirmed', 'danger');
-                            }}
-                        >
-                            Confirm
-                        </Button>
-                    </Flex>
+                    <Button
+                        tone="danger"
+                        onClick={() => {
+                            setDangerModalOpen(false);
+                            onToast('Danger action confirmed', 'danger');
+                        }}
+                    >
+                        Confirm
+                    </Button>
                 }
             >
                 <Stack g={3}>

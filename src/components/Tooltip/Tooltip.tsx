@@ -32,10 +32,12 @@ type TooltipTriggerProps = {
     className?: string;
     'data-testid'?: string;
     'aria-describedby'?: string;
+    'aria-expanded'?: boolean | 'true' | 'false';
     onMouseEnter?: (event: MouseEvent<HTMLElement>) => void;
     onMouseLeave?: (event: MouseEvent<HTMLElement>) => void;
     onFocus?: (event: FocusEvent<HTMLElement>) => void;
     onBlur?: (event: FocusEvent<HTMLElement>) => void;
+    onClick?: (event: MouseEvent<HTMLElement>) => void;
 };
 
 export type TooltipProps = {
@@ -51,6 +53,7 @@ export type TooltipProps = {
     onOpenChange?: (open: boolean) => void;
     delayDuration?: number;
     closeDelay?: number;
+    activateOnPress?: boolean;
     className?: string;
     testId?: string;
 };
@@ -69,6 +72,7 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
         onOpenChange,
         delayDuration = 300,
         closeDelay = 120,
+        activateOnPress = false,
         className,
         testId,
     },
@@ -78,13 +82,14 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
     const tooltipId = useId();
     const openTimerRef = useRef<number | null>(null);
     const closeTimerRef = useRef<number | null>(null);
+    const pressedOpen = useRef(false);
     const [actualOpen, setOpen] = useControllableState({
         value: open,
         defaultValue: defaultOpen,
         onChange: onOpenChange,
     });
-    const { triggerRef, mountContentRef, present, state, style } = useFloatingLayer<
-        HTMLSpanElement,
+    const { triggerRef, contentRef, mountContentRef, present, state, style } = useFloatingLayer<
+        HTMLElement,
         HTMLDivElement
     >({
         open: actualOpen,
@@ -110,6 +115,7 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
     }, []);
     const scheduleOpen = useCallback(() => {
         clearCloseTimer();
+        if (pressedOpen.current) return;
         clearOpenTimer();
         if (delayDuration <= 0) {
             setOpen(true);
@@ -121,6 +127,7 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
         }, delayDuration);
     }, [clearCloseTimer, clearOpenTimer, delayDuration, setOpen]);
     const scheduleClose = useCallback(() => {
+        if (pressedOpen.current) return;
         clearOpenTimer();
         clearCloseTimer();
         if (closeDelay <= 0) {
@@ -133,6 +140,13 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
         }, closeDelay);
     }, [clearCloseTimer, clearOpenTimer, closeDelay, setOpen]);
 
+    const dismiss = useCallback(() => {
+        pressedOpen.current = false;
+        clearOpenTimer();
+        clearCloseTimer();
+        setOpen(false);
+    }, [clearOpenTimer, clearCloseTimer, setOpen]);
+
     useEffect(
         () => () => {
             clearOpenTimer();
@@ -140,6 +154,37 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
         },
         [clearCloseTimer, clearOpenTimer],
     );
+
+    useEffect(() => {
+        if (!actualOpen || !activateOnPress) pressedOpen.current = false;
+    }, [activateOnPress, actualOpen]);
+
+    const canDismiss = open === undefined || onOpenChange !== undefined;
+    useEffect(() => {
+        if (!actualOpen || !canDismiss) return;
+        const ownerDocument = triggerRef.current?.ownerDocument;
+        if (!ownerDocument) return;
+
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape' || event.defaultPrevented) return;
+            event.preventDefault();
+            dismiss();
+        };
+        const onPointerDown = (event: PointerEvent) => {
+            const target = event.target as Node | null;
+            if (triggerRef.current?.contains(target) || contentRef.current?.contains(target))
+                return;
+            dismiss();
+        };
+
+        ownerDocument.addEventListener('keydown', onKeyDown);
+        if (activateOnPress) ownerDocument.addEventListener('pointerdown', onPointerDown, true);
+        return () => {
+            ownerDocument.removeEventListener('keydown', onKeyDown);
+            if (activateOnPress)
+                ownerDocument.removeEventListener('pointerdown', onPointerDown, true);
+        };
+    }, [activateOnPress, actualOpen, canDismiss, contentRef, dismiss, triggerRef]);
 
     const triggerHandlers = {
         onMouseEnter: scheduleOpen,
@@ -151,25 +196,45 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
                 setOpen(true);
             }
         },
-        onBlur: scheduleClose,
+        onBlur: () => {
+            if (pressedOpen.current) dismiss();
+            else scheduleClose();
+        },
+        onClick: activateOnPress
+            ? (event: MouseEvent<HTMLElement>) => {
+                  if (event.defaultPrevented) return;
+                  if (pressedOpen.current) {
+                      dismiss();
+                      return;
+                  }
+                  clearOpenTimer();
+                  clearCloseTimer();
+                  pressedOpen.current = true;
+                  if (!actualOpen) setOpen(true);
+              }
+            : undefined,
     };
+    const FallbackTrigger = activateOnPress ? 'button' : 'span';
     const trigger = isValidElement(children) ? (
         cloneTooltipTrigger(children as ReactElement<TooltipTriggerProps>, {
             ref: composeRefs(triggerRef, ref),
             testId,
-            describedBy: tooltipId,
+            describedBy: present ? tooltipId : undefined,
+            expanded: activateOnPress ? actualOpen : undefined,
             ...triggerHandlers,
         })
     ) : (
-        <span
+        <FallbackTrigger
             ref={composeRefs(triggerRef, ref)}
+            type={activateOnPress ? 'button' : undefined}
             className="oui-tooltip-trigger"
             data-testid={testId}
-            aria-describedby={tooltipId}
+            aria-describedby={present ? tooltipId : undefined}
+            aria-expanded={activateOnPress ? actualOpen : undefined}
             {...triggerHandlers}
         >
             {children}
-        </span>
+        </FallbackTrigger>
     );
 
     return (
@@ -210,14 +275,18 @@ function cloneTooltipTrigger(
         onMouseLeave,
         onFocus,
         onBlur,
+        onClick,
         describedBy,
-    }: TooltipTriggerProps & { testId?: string; describedBy: string },
+        expanded,
+    }: TooltipTriggerProps & { testId?: string; describedBy?: string; expanded?: boolean },
 ) {
     return cloneElement(trigger, {
         ref: composeRefs(trigger.props.ref, ref),
         className: cn('oui-tooltip-trigger', trigger.props.className),
-        'data-testid': testId,
-        'aria-describedby': describedBy,
+        ...(testId === undefined ? {} : { 'data-testid': testId }),
+        'aria-describedby':
+            [trigger.props['aria-describedby'], describedBy].filter(Boolean).join(' ') || undefined,
+        'aria-expanded': expanded ?? trigger.props['aria-expanded'],
         onMouseEnter: (event) => {
             trigger.props.onMouseEnter?.(event);
             onMouseEnter?.(event);
@@ -234,6 +303,12 @@ function cloneTooltipTrigger(
             trigger.props.onBlur?.(event);
             onBlur?.(event);
         },
+        onClick: onClick
+            ? (event) => {
+                  trigger.props.onClick?.(event);
+                  onClick(event);
+              }
+            : trigger.props.onClick,
     });
 }
 

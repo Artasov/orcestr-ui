@@ -1010,8 +1010,31 @@ import {LuHistory, LuListChecks} from 'react-icons/lu';
         {value: 'history', label: 'History', icon: <LuHistory size={16} />, content},
     ]}
 />`,
-    overlays: `import {Button, CommandPalette, Flex, Field, Modal, Popover, Stack, Text, TextField, Tooltip} from '@orcestr/ui';
-import {LuChevronDown} from 'react-icons/lu';
+    overlays: `import type {ReactNode} from 'react';
+import {Button, CommandPalette, Field, IconButton, Modal, Popover, Stack, Text, TextField, Tooltip, type ModalProps} from '@orcestr/ui';
+import {LuChevronDown, LuX} from 'react-icons/lu';
+
+type ExampleModalProps = ModalProps & {
+    title: string;
+    description?: string;
+    footer?: ReactNode;
+};
+
+function ExampleModal({title, description, footer, children, onOpenChange, ...props}: ExampleModalProps) {
+    return (
+        <Modal {...props} onOpenChange={onOpenChange}>
+            <Modal.Header>
+                <div className='oui-modal-title-wrap'>
+                    <h2 className='oui-modal-title'>{title}</h2>
+                    {description ? <p className='oui-modal-description'>{description}</p> : null}
+                </div>
+                <IconButton v='ghost' icon={<LuX size={18} />} aria-label='Close' onClick={() => onOpenChange(false)} />
+            </Modal.Header>
+            <Modal.Body>{children}</Modal.Body>
+            {footer ? <Modal.Footer style={{justifyContent: 'flex-end'}}>{footer}</Modal.Footer> : null}
+        </Modal>
+    );
+}
 
 <Popover
     trigger={
@@ -1039,17 +1062,12 @@ import {LuChevronDown} from 'react-icons/lu';
     Danger modal
 </Button>
 
-<Modal
+<ExampleModal
     open={modalOpen}
     onOpenChange={setModalOpen}
     title='Custom modal'
     description='First modal layer with the default theme blur backdrop.'
-    footer={
-        <Flex g={2} j='e' w='100%'>
-            <Button v='surface' onClick={() => setModalOpen(false)}>Close</Button>
-            <Button onClick={() => setNestedOpen(true)}>Open nested</Button>
-        </Flex>
-    }
+    footer={<Button onClick={() => setNestedOpen(true)}>Open nested</Button>}
 >
     <Stack g={3}>
         <Text color='var(--oui-muted)' lh={1.5}>
@@ -1059,9 +1077,9 @@ import {LuChevronDown} from 'react-icons/lu';
             <TextField placeholder='Focus stays inside modal' />
         </Field>
     </Stack>
-</Modal>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={nestedOpen}
     onOpenChange={setNestedOpen}
     title='Nested modal'
@@ -1074,9 +1092,9 @@ import {LuChevronDown} from 'react-icons/lu';
             Show toast
         </Button>
     </Stack>
-</Modal>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={blurModalOpen}
     onOpenChange={setBlurModalOpen}
     title='Blur modal'
@@ -1088,12 +1106,7 @@ import {LuChevronDown} from 'react-icons/lu';
     borderColor='color-mix(in srgb, var(--oui-primary-base) 34%, var(--oui-border))'
     radius={10}
     shadow='0 24px 90px rgb(0 0 0 / 44%)'
-    footer={
-        <Flex g={2} j='e' w='100%'>
-            <Button v='surface' onClick={() => setBlurModalOpen(false)}>Close</Button>
-            <Button onClick={() => setBlurNestedOpen(true)}>Open nested blur</Button>
-        </Flex>
-    }
+    footer={<Button onClick={() => setBlurNestedOpen(true)}>Open nested blur</Button>}
 >
     <Stack g={3}>
         <Text color='var(--oui-muted)' lh={1.5}>
@@ -1103,9 +1116,9 @@ import {LuChevronDown} from 'react-icons/lu';
             <TextField placeholder='ORD-2048' />
         </Field>
     </Stack>
-</Modal>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={blurNestedOpen}
     onOpenChange={setBlurNestedOpen}
     title='Nested blur modal'
@@ -1116,20 +1129,15 @@ import {LuChevronDown} from 'react-icons/lu';
     overlayBlur={8}
     borderColor='color-mix(in srgb, var(--oui-primary-base) 38%, var(--oui-border))'
     radius={10}
-    footer={
-        <Flex g={2} j='e' w='100%'>
-            <Button v='surface' onClick={() => setBlurNestedOpen(false)}>Close</Button>
-            <Button onClick={() => setBlurFinalOpen(true)}>Open final blur</Button>
-        </Flex>
-    }
+    footer={<Button onClick={() => setBlurFinalOpen(true)}>Open final blur</Button>}
 >
     <Stack g={3}>
         <Text color='var(--oui-muted)' lh={1.5}>This layer stacks above the first blur modal.</Text>
         <TextField placeholder='Nested value' />
     </Stack>
-</Modal>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={blurFinalOpen}
     onOpenChange={setBlurFinalOpen}
     title='Final blur modal'
@@ -1147,9 +1155,9 @@ import {LuChevronDown} from 'react-icons/lu';
             Show toast
         </Button>
     </Stack>
-</Modal>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={fastModalOpen}
     onOpenChange={setFastModalOpen}
     title='Fast modal'
@@ -1160,13 +1168,10 @@ import {LuChevronDown} from 'react-icons/lu';
     overlayBlur={4}
     animationDuration='160ms'
 >
-    <Stack g={3}>
-        <Text color='var(--oui-muted)' lh={1.5}>Fast open and close animation.</Text>
-        <Button onClick={() => setFastModalOpen(false)}>Close</Button>
-    </Stack>
-</Modal>
+    <Text color='var(--oui-muted)' lh={1.5}>Fast open and close animation.</Text>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={slowModalOpen}
     onOpenChange={setSlowModalOpen}
     title='Very slow modal'
@@ -1179,13 +1184,10 @@ import {LuChevronDown} from 'react-icons/lu';
     borderColor='color-mix(in srgb, var(--oui-primary-base) 42%, var(--oui-border))'
     radius={10}
 >
-    <Stack g={3}>
-        <Text color='var(--oui-muted)' lh={1.5}>Slow blur ramp for animation checks.</Text>
-        <Button onClick={() => setSlowModalOpen(false)}>Close</Button>
-    </Stack>
-</Modal>
+    <Text color='var(--oui-muted)' lh={1.5}>Slow blur ramp for animation checks.</Text>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={riseModalOpen}
     onOpenChange={setRiseModalOpen}
     title='Rise modal'
@@ -1196,13 +1198,10 @@ import {LuChevronDown} from 'react-icons/lu';
     overlayBlur={4}
     animation='rise'
 >
-    <Stack g={3}>
-        <Text color='var(--oui-muted)' lh={1.5}>Previous rise animation variant.</Text>
-        <Button onClick={() => setRiseModalOpen(false)}>Close</Button>
-    </Stack>
-</Modal>
+    <Text color='var(--oui-muted)' lh={1.5}>Previous rise animation variant.</Text>
+</ExampleModal>
 
-<Modal
+<ExampleModal
     open={dangerModalOpen}
     onOpenChange={setDangerModalOpen}
     title='Danger modal'
@@ -1213,18 +1212,13 @@ import {LuChevronDown} from 'react-icons/lu';
     overlayBlur={3}
     borderColor='color-mix(in srgb, var(--oui-danger-base) 46%, var(--oui-border))'
     radius={8}
-    footer={
-        <Flex g={2} j='e' w='100%'>
-            <Button v='surface' onClick={() => setDangerModalOpen(false)}>Cancel</Button>
-            <Button tone='danger' onClick={confirmDangerAction}>Confirm</Button>
-        </Flex>
-    }
+    footer={<Button tone='danger' onClick={confirmDangerAction}>Confirm</Button>}
 >
     <Stack g={3}>
         <Text color='var(--oui-muted)' lh={1.5}>Colored backdrop without a hard flash.</Text>
         <TextField value='Archive selected record' readOnly />
     </Stack>
-</Modal>
+</ExampleModal>
 
 <CommandPalette
     open={paletteOpen}
@@ -1538,7 +1532,6 @@ const [activeKey, setActiveKey] = useState('requests');
     </SpecialModal.Body>
     <SpecialModal.Footer>
         <Flex g={2} j='e' w='100%'>
-            <Button v='surface' onClick={() => setOpen(false)}>Close</Button>
             <Button>Save</Button>
         </Flex>
     </SpecialModal.Footer>

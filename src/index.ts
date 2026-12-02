@@ -32,6 +32,7 @@ export * from './components/Field/Field.js';
 export * from './components/Grid/Grid.js';
 export * from './components/Highlight/Highlight.js';
 export * from './components/IconButton/IconButton.js';
+export * from './components/IconButtonTooltip/IconButtonTooltip.js';
 export * from './components/IconText/IconText.js';
 export * from './components/IconTextButton/IconTextButton.js';
 export * from './components/InlineEdit/InlineEdit.js';

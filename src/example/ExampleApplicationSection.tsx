@@ -329,9 +329,6 @@ export function ApplicationSection({ onOpenCode }: ExampleSectionProps) {
                     </SpecialModal.Body>
                     <SpecialModal.Footer>
                         <Flex g={2} j="e" w="100%">
-                            <Button v="surface" onClick={() => setSpecialModalOpen(false)}>
-                                Close
-                            </Button>
                             <Button>Save</Button>
                         </Flex>
                     </SpecialModal.Footer>

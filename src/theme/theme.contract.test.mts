@@ -93,17 +93,18 @@ test('default theme is independent from consuming applications', () => {
     assert.match(source, /themeOverrides/);
 });
 
-test('modal background has its own component token and does not recolor panel surfaces', () => {
+test('modal background follows the theme background by default and supports an independent override', () => {
     for (const mode of ['dark', 'light'] as const) {
         const initial = themeByMode(mode);
-        const custom = themeByMode(mode, {components: {modalBackground: '#000000'}});
-        assert.equal(initial.components.modalBackground, 'var(--oui-panel)');
-        assert.equal(custom.components.modalBackground, '#000000');
+        const custom = themeByMode(mode, {components: {modalBackground: '#123456'}});
+        assert.equal(initial.components.modalBackground, 'var(--oui-bg)');
+        assert.equal(custom.components.modalBackground, '#123456');
+        assert.equal(custom.colors.bg, initial.colors.bg);
         assert.equal(custom.colors.panel, initial.colors.panel);
     }
     assert.match(read('theme/ThemeProvider.tsx'), /'--oui-modal-bg': theme\.components\.modalBackground/);
     for (const path of ['styles/_overlays.sass', 'styles/_special-modal.sass']) {
-        assert.match(read(path), /background: var\(--oui-modal-bg, var\(--oui-panel\)\)/);
+        assert.match(read(path), /background: var\(--oui-modal-bg, var\(--oui-bg\)\)/);
     }
 });
 

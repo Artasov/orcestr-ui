@@ -258,12 +258,12 @@ body.oui-ui-document-lock
 .oui-ui-carousel-demo,
 .oui-ui-carousel-compact,
 .oui-ui-carousel-minimal
-    border: 1px solid var(--oui-border)
     border-radius: var(--oui-radius-xl)
     background: var(--oui-section-bg)
 
-.oui-ui-carousel-demo .oui-carousel-viewport
-    border-radius: inherit
+:is(.oui-ui-carousel-demo, .oui-ui-carousel-compact, .oui-ui-carousel-minimal) .oui-carousel-slide
+    display: grid
+    grid-template-columns: minmax(0, 1fr)
 
 .oui-ui-carousel-slide
     display: flex
@@ -312,7 +312,7 @@ body.oui-ui-document-lock
     align-items: center
     justify-content: center
     gap: 10px
-    padding: 36px 66px
+    padding: 36px 66px 48px
     text-align: center
     background: radial-gradient(circle at 50% 0, color-mix(in srgb, var(--oui-primary-base) 18%, transparent), transparent 62%)
 

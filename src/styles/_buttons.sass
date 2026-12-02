@@ -260,6 +260,9 @@
     --oui-primary-surface: var(--oui-warning-surface)
     --oui-primary-contrast: var(--oui-warning-contrast)
 
+.oui-warning-icon-button-tooltip[data-tone="warning"][data-variant="ghost"]
+    color: var(--oui-warning-text)
+
 .oui-button[data-tone="info"],
 .oui-icon-button[data-tone="info"]
     --oui-primary-base: var(--oui-info-base)
@@ -283,6 +286,19 @@
 
 @include tones.button-tone-classes
 
+:is(.oui-button, .oui-icon-button)[data-tone="danger"][data-variant="solid"],
+:is(.oui-button, .oui-icon-button)[data-tone="danger"]:not([data-variant="solid"], :disabled, [aria-disabled="true"]):is(:hover, :focus-visible, :active)
+    color: var(--oui-danger-contrast, #fff)
+    background: color-mix(in srgb, var(--oui-danger-base) 88%, #000)
+    border-color: transparent
+
+:is(.oui-button, .oui-icon-button)[data-tone="danger"][data-variant="solid"]:not(:disabled, [aria-disabled="true"]):is(:hover, :focus-visible, :active)
+    background: color-mix(in srgb, var(--oui-danger-base) 78%, #000)
+    border-color: transparent
+
+.oui-root[data-oui-theme="dark"] :is(.oui-button, .oui-icon-button)[data-tone="danger"][data-variant="soft"]
+    color: var(--oui-danger-contrast, #fff)
+
 .oui-button[data-tone="success"][data-variant="soft"]:not(:disabled):hover,
 .oui-button[data-tone="success"][data-variant="outline"]:not(:disabled):hover,
 .oui-button[data-tone="success"][data-variant="ghost"]:not(:disabled):hover,
@@ -291,15 +307,6 @@
 .oui-icon-button[data-tone="success"][data-variant="ghost"]:not(:disabled):hover
     color: var(--oui-success-base)
     background: color-mix(in srgb, var(--oui-success-surface) 74%, var(--oui-success-base) 26%)
-
-.oui-button[data-tone="danger"][data-variant="soft"]:not(:disabled):hover,
-.oui-button[data-tone="danger"][data-variant="outline"]:not(:disabled):hover,
-.oui-button[data-tone="danger"][data-variant="ghost"]:not(:disabled):hover,
-.oui-icon-button[data-tone="danger"][data-variant="soft"]:not(:disabled):hover,
-.oui-icon-button[data-tone="danger"][data-variant="outline"]:not(:disabled):hover,
-.oui-icon-button[data-tone="danger"][data-variant="ghost"]:not(:disabled):hover
-    color: var(--oui-danger-base)
-    background: color-mix(in srgb, var(--oui-danger-surface) 74%, var(--oui-danger-base) 26%)
 
 .oui-button[data-tone="warning"][data-variant="soft"]:not(:disabled):hover,
 .oui-button[data-tone="warning"][data-variant="outline"]:not(:disabled):hover,
@@ -322,10 +329,6 @@
 .oui-root[data-oui-theme="dark"] .oui-button[data-tone="success"]:not([data-variant="solid"]):not(:disabled):hover,
 .oui-root[data-oui-theme="dark"] .oui-icon-button[data-tone="success"]:not([data-variant="solid"]):not(:disabled):hover
     color: color-mix(in srgb, var(--oui-success-base) 72%, white 28%)
-
-.oui-root[data-oui-theme="dark"] .oui-button[data-tone="danger"]:not(:disabled):hover,
-.oui-root[data-oui-theme="dark"] .oui-icon-button[data-tone="danger"]:not(:disabled):hover
-    color: color-mix(in srgb, var(--oui-danger-base) 72%, white 28%)
 
 .oui-root[data-oui-theme="dark"] .oui-button[data-tone="warning"]:not(:disabled):hover,
 .oui-root[data-oui-theme="dark"] .oui-icon-button[data-tone="warning"]:not(:disabled):hover

@@ -35,6 +35,7 @@ import {
     type OrcestrUiLocale,
 } from '../index.js';
 import { LayoutSection, TextSection } from './ExampleBasicsSections.js';
+import { ActionPatternsSection } from './ExampleActionPatternsSection.js';
 import { ActionsSection } from './ExampleActionsSection.js';
 import { ApplicationSection } from './ExampleApplicationSection.js';
 import { FieldsSection } from './ExampleFieldsSection.js';
@@ -296,6 +297,7 @@ function UiExampleContent({
                             onOpenCode={setCodeExample}
                             onOpenPalette={openPalette}
                         />
+                        <ActionPatternsSection />
                         <MemoFieldsSection
                             stepperValue={stepperValue}
                             onStepperValueChange={setStepperValue}
