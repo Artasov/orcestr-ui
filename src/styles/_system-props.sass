@@ -1,3 +1,5 @@
+@use 'breakpoints'
+
 $responsive-system-props: (
     m: margin,
     mt: margin-top,
@@ -34,25 +36,25 @@ $responsive-system-props: (
         @each $property in $properties
             #{$property}: var(--oui-sp-#{$key}-initial)
 
-@media (min-width: 560px)
+@media (min-width: breakpoints.$compact)
     [data-oui-responsive]
         @each $key, $properties in $responsive-system-props
             @each $property in $properties
                 #{$property}: var(--oui-sp-#{$key}-sm, var(--oui-sp-#{$key}-initial))
 
-@media (min-width: 720px)
+@media (min-width: breakpoints.$tablet)
     [data-oui-responsive]
         @each $key, $properties in $responsive-system-props
             @each $property in $properties
                 #{$property}: var(--oui-sp-#{$key}-md, var(--oui-sp-#{$key}-sm, var(--oui-sp-#{$key}-initial)))
 
-@media (min-width: 1024px)
+@media (min-width: breakpoints.$desktop)
     [data-oui-responsive]
         @each $key, $properties in $responsive-system-props
             @each $property in $properties
                 #{$property}: var(--oui-sp-#{$key}-lg, var(--oui-sp-#{$key}-md, var(--oui-sp-#{$key}-sm, var(--oui-sp-#{$key}-initial))))
 
-@media (min-width: 1440px)
+@media (min-width: breakpoints.$wide)
     [data-oui-responsive]
         @each $key, $properties in $responsive-system-props
             @each $property in $properties

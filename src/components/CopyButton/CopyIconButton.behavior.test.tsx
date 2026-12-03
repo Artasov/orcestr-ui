@@ -4,7 +4,7 @@ import {setupDom} from '../../test-utils/dom.mts';
 
 const restoreDom = setupDom();
 const {act, cleanup, fireEvent, render, waitFor} = await import('@testing-library/react');
-const {CopyIconButton} = await import('./CopyButton.js');
+const {CopyButton, CopyIconButton} = await import('./CopyButton.js');
 const {OrcestrUiProvider} = await import('../../provider/OrcestrUiProvider.js');
 afterEach(cleanup);
 after(restoreDom);
@@ -22,4 +22,54 @@ test('a copy icon can represent a link without a visible label while retaining c
     assert.equal(button.querySelector('[data-testid=link-icon]'), null, 'Successful copy temporarily shows its confirmation icon.');
     await waitFor(() => assert.ok(button.querySelector('[data-testid=link-icon]')));
     assert.equal(button.textContent, '');
+});
+
+for (const rejected of [false, true]) {
+    test(`a clipboard ${rejected ? 'rejection' : 'result'} arriving after unmount has no feedback`, async (context) => {
+        let settle: () => void = () => assert.fail('The clipboard request did not start');
+        const previous = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        Object.defineProperty(navigator, 'clipboard', {
+            configurable: true,
+            value: {writeText: () => new Promise<void>((resolve, reject) => {
+                settle = rejected ? () => reject(new Error('Clipboard error')) : resolve;
+            })},
+        });
+        context.after(() => {
+            if (previous) Object.defineProperty(navigator, 'clipboard', previous);
+            else Reflect.deleteProperty(navigator, 'clipboard');
+        });
+        const callbacks: string[] = [];
+        const fixture = (shown: boolean) => <OrcestrUiProvider>
+            {shown ? <CopyButton text="A link" onCopied={() => callbacks.push('success')}
+                onCopyError={() => callbacks.push('error')} /> : null}
+        </OrcestrUiProvider>;
+        const view = render(fixture(true));
+        fireEvent.click(view.getByRole('button', {name: 'Copy'}));
+        view.rerender(fixture(false));
+        await act(async () => settle());
+        assert.deepEqual(callbacks, []);
+        assert.equal(view.queryByRole('alert'), null);
+        assert.equal(view.queryByRole('status'), null);
+    });
+}
+
+test('the clipboard fallback removes the temporary textarea even when the command throws', async (context) => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const execCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    const error = new Error('Unsupported clipboard command');
+    Object.defineProperty(navigator, 'clipboard', {configurable: true, value: undefined});
+    Object.defineProperty(document, 'execCommand', {configurable: true, value: () => { throw error; }});
+    context.after(() => {
+        if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+        if (execCommand) Object.defineProperty(document, 'execCommand', execCommand);
+        else Reflect.deleteProperty(document, 'execCommand');
+    });
+    const failures: unknown[] = [];
+    const view = render(<OrcestrUiProvider>
+        <CopyButton text="Copied text" onCopyError={(failure) => failures.push(failure)} />
+    </OrcestrUiProvider>);
+    await act(async () => fireEvent.click(view.getByRole('button', {name: 'Copy'})));
+    assert.deepEqual(failures, [error]);
+    assert.equal(document.body.querySelector('textarea'), null);
 });

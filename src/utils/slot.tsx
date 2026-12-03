@@ -1,6 +1,7 @@
 import {
     cloneElement,
     isValidElement,
+    type ButtonHTMLAttributes,
     type CSSProperties,
     type KeyboardEvent,
     type MouseEvent,
@@ -17,6 +18,7 @@ import { composeRefs } from './composeRefs.js';
 type SlotChildProps = HTMLAttributes<HTMLElement> & {
     ref?: Ref<HTMLElement>;
     disabled?: boolean;
+    type?: string;
 };
 
 export function renderSlot(
@@ -24,14 +26,19 @@ export function renderSlot(
     props: SlotChildProps & {
         ref?: Ref<HTMLElement>;
         style?: CSSProperties;
+        buttonType?: ButtonHTMLAttributes<HTMLButtonElement>['type'];
     },
 ) {
     if (!isValidElement(children)) return null;
 
     const child = children as ReactElement<SlotChildProps>;
-    const { className, style, ref, ...restProps } = props;
+    const { className, style, ref, buttonType, ...restProps } = props;
     const mergedProps = mergeSlotProps(restProps, child.props);
     const disabled = props.disabled || props['aria-disabled'] === true;
+
+    if (child.type === 'button' && buttonType !== undefined) {
+        mergedProps.type ??= buttonType;
+    }
 
     if (disabled) {
         mergedProps['aria-disabled'] = true;

@@ -17,7 +17,6 @@ import { LuChevronRight, LuInfo } from 'react-icons/lu';
 import { useListNavigation } from '../../hooks/useListNavigation.js';
 import { usePresence } from '../../hooks/usePresence.js';
 import { useTypeahead } from '../../hooks/useTypeahead.js';
-import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import { cn } from '../../utils/cn.js';
 import {
     actionItemText,
@@ -31,12 +30,6 @@ import { Tooltip } from '../Tooltip/Tooltip.js';
 import { resolveMenuSubmenuPlacement, type MenuSubmenuPlacement } from './menuPlacement.js';
 
 export type MenuItem = OrcestrActionItem;
-
-function deferSubmenuEscape(event: KeyboardEvent) {
-    if (event.target instanceof HTMLElement && event.target.closest('[data-oui-menu-submenu]')) {
-        event.preventDefault();
-    }
-}
 
 export function Menu({
     trigger,
@@ -71,7 +64,6 @@ export function Menu({
                 side={side}
                 sideOffset={sideOffset}
                 collisionPadding={12}
-                onEscapeKeyDown={deferSubmenuEscape}
                 testId={testId}
             >
                 <MenuContent
@@ -148,11 +140,12 @@ function MenuList({
     const listRef = useRef<HTMLDivElement | null>(null);
     const listId = useId();
     const [submenu, setSubmenu] = useState<{ key: string; focus: boolean } | null>(null);
+    const [keyboardNavigation, setKeyboardNavigation] = useState(false);
     const navigationItems = useMemo(
         () =>
             items.map((item) => ({
                 value: item.key,
-                disabled: isActionItemDisabled(item),
+                disabled: isActionItemDisabled(item) && !item.info,
                 searchText: menuItemText(item),
             })),
         [items],
@@ -203,22 +196,26 @@ function MenuList({
         switch (event.key) {
             case 'ArrowDown':
                 event.preventDefault();
+                setKeyboardNavigation(true);
                 navigation.move(1);
                 break;
             case 'ArrowUp':
                 event.preventDefault();
+                setKeyboardNavigation(true);
                 navigation.move(-1);
                 break;
             case 'Home':
                 event.preventDefault();
+                setKeyboardNavigation(true);
                 navigation.first();
                 break;
             case 'End':
                 event.preventDefault();
+                setKeyboardNavigation(true);
                 navigation.last();
                 break;
             case 'ArrowRight':
-                if (highlightedItem?.children?.length) {
+                if (highlightedItem?.children?.length && !isActionItemDisabled(highlightedItem)) {
                     event.preventDefault();
                     openSubmenu(highlightedItem.key);
                 }
@@ -235,12 +232,13 @@ function MenuList({
                 if (highlightedItem) selectItem(highlightedItem);
                 break;
             case 'Escape':
-                if (event.defaultPrevented && !onBack) break;
+                if (event.defaultPrevented) break;
                 event.preventDefault();
                 (onBack ?? close)();
                 break;
             default:
                 if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
+                    setKeyboardNavigation(true);
                     handleTypeahead(event.key);
                 }
         }
@@ -274,7 +272,9 @@ function MenuList({
                         close={close}
                         requestConfirmation={requestConfirmation}
                         highlighted={highlightedIndex === index}
+                        keyboardNavigation={keyboardNavigation && !submenu?.focus}
                         onHover={() => {
+                            setKeyboardNavigation(false);
                             if (inlineSubmenus || (submenu?.key === item.key && submenu.focus)) return;
                             navigation.setHighlightedValue(item.key);
                             if (submenu?.focus) listRef.current?.focus({ preventScroll: true });
@@ -307,6 +307,7 @@ function MenuRow({
     close,
     requestConfirmation,
     highlighted,
+    keyboardNavigation,
     onHover,
     onHoverEnd,
     onSelect,
@@ -322,6 +323,7 @@ function MenuRow({
     close: () => void;
     requestConfirmation: (item: MenuItem) => void;
     highlighted: boolean;
+    keyboardNavigation: boolean;
     onHover: () => void;
     onHoverEnd: () => void;
     onSelect: () => void;
@@ -338,6 +340,7 @@ function MenuRow({
     const hasChildren = Boolean(item.children?.length);
     const submenuPresence = usePresence(submenuOpen && !inlineSubmenus, 180);
     const submenuId = `${id}-submenu`;
+    const infoId = `${id}-info`;
 
     useLayoutEffect(() => {
         if (!submenuPresence.present || inlineSubmenus) return;
@@ -412,6 +415,7 @@ function MenuRow({
                 aria-haspopup={hasChildren ? 'menu' : undefined}
                 aria-expanded={hasChildren ? submenuOpen : undefined}
                 aria-controls={submenuOpen ? submenuId : undefined}
+                aria-describedby={item.info ? infoId : undefined}
                 disabled={isActionItemDisabled(item)}
                 tabIndex={-1}
                 onClick={(event) => {
@@ -420,11 +424,16 @@ function MenuRow({
                 }}
                 role="menuitem"
             >
-                <MenuItemContent item={item} reserveIconSpace={reserveIconSpace} />
+                <MenuItemContent
+                    item={item}
+                    reserveIconSpace={reserveIconSpace}
+                    keyboardInfo={keyboardNavigation ? highlighted : undefined}
+                />
                 {hasChildren ? (
                     <LuChevronRight className="oui-menu-sub-chevron" size={15} aria-hidden />
                 ) : null}
             </button>
+            {item.info ? <span id={infoId} hidden>{actionItemText(item.info) || item.info}</span> : null}
             {submenu ? (
                 inlineSubmenus ? (
                     <div className="oui-menu-inline-subitems" data-state={submenuOpen ? 'open' : 'closed'}>
@@ -457,11 +466,13 @@ function MenuRow({
 function MenuItemContent({
     item,
     reserveIconSpace,
+    keyboardInfo,
 }: {
     item: MenuItem;
     reserveIconSpace: boolean;
+    keyboardInfo?: boolean;
 }) {
-    const { copy } = useOrcestrUiLocale();
+    const [hoverInfo, setHoverInfo] = useState(false);
     return (
         <>
             <span className="oui-menu-item-main">
@@ -477,10 +488,14 @@ function MenuItemContent({
             </span>
             {item.shortcut ? <span className="oui-menu-shortcut">{item.shortcut}</span> : null}
             {item.info ? (
-                <Tooltip content={item.info}>
+                <Tooltip
+                    content={item.info}
+                    open={keyboardInfo ?? hoverInfo}
+                    onOpenChange={keyboardInfo === undefined ? setHoverInfo : undefined}
+                >
                     <span
                         className="oui-menu-info"
-                        aria-label={copy.common.details}
+                        aria-hidden="true"
                         onPointerDown={(event) => {
                             event.preventDefault();
                             event.stopPropagation();

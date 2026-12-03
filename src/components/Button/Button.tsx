@@ -74,6 +74,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     if (asChild) {
         return renderSlot(children, {
             ...commonProps,
+            buttonType: type,
             ref: ref as Ref<HTMLElement>,
             'aria-disabled': disabled || loading ? true : undefined,
         });

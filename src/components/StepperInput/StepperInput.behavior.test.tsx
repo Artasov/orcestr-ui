@@ -42,6 +42,27 @@ test('manual decimal and comma values keep three places independently of the ste
     assert.equal(input.value, '2.345');
 });
 
+test('a focused but untouched field follows external value changes without writing back', () => {
+    const changes: number[] = [];
+    const field = (value: number) => (
+        <OrcestrUiProvider><StepperInput value={value} onChange={(next) => changes.push(next)} /></OrcestrUiProvider>
+    );
+    const view = render(field(5));
+    const input = screen.getByRole<HTMLInputElement>('spinbutton');
+    fireEvent.focus(input);
+    view.rerender(field(12));
+    assert.equal(input.value, '12');
+    fireEvent.blur(input);
+    assert.deepEqual(changes, []);
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: '15' } });
+    view.rerender(field(20));
+    assert.equal(input.value, '15');
+    fireEvent.blur(input);
+    assert.deepEqual(changes, [15]);
+});
+
 test('step clicks add decimal increments exactly and support both modifier levels', () => {
     render(<Numeric initial={0.1} step={0.1} shiftStep={1} ctrlShiftStep={10} />);
     const plus = screen.getByRole('button', {name: 'Increase'}), minus = screen.getByRole('button', {name: 'Decrease'});

@@ -1,5 +1,8 @@
+'use client';
+
 import {
     forwardRef,
+    useState,
     type ComponentPropsWithoutRef,
     type CSSProperties,
     type ReactNode,
@@ -63,7 +66,24 @@ export const Avatar = forwardRef<HTMLSpanElement, AvatarProps>(function Avatar(
             style={avatarStyle}
             {...restProps}
         >
-            {src ? <img className="oui-avatar-image" src={src} alt="" /> : fallback}
+            {src ? <AvatarImage key={src} src={src} fallback={fallback} /> : fallback}
         </span>
     );
 });
+
+function AvatarImage({ src, fallback }: { src: string; fallback: ReactNode }) {
+    const [failed, setFailed] = useState(false);
+    if (failed) return fallback;
+
+    return (
+        <img
+            className="oui-avatar-image"
+            src={src}
+            alt=""
+            ref={(image) => {
+                if (image?.complete && image.naturalWidth === 0) setFailed(true);
+            }}
+            onError={() => setFailed(true)}
+        />
+    );
+}

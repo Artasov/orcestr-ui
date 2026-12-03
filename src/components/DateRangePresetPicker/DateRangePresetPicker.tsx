@@ -5,6 +5,7 @@ import { LuCalendarDays } from 'react-icons/lu';
 
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import { Button, type ButtonProps } from '../Button/Button.js';
+import { localTodayIsoDate } from '../DatePicker/DatePickerState.js';
 import { IconButton } from '../IconButton/IconButton.js';
 import { Menu, type MenuItem } from '../Menu/Menu.js';
 import type { DateRangePickerValue } from '../DateRangePicker/DateRangePicker.js';
@@ -51,7 +52,6 @@ export function DateRangePresetPicker<TKey extends string = DateRangePreset>({
     testId,
 }: DateRangePresetPickerProps<TKey>) {
     const { copy } = useOrcestrUiLocale();
-    const resolvedToday = today ?? new Date().toISOString().slice(0, 10);
     const items: MenuItem[] = presets.map((preset) => {
         const definition = normalizePreset(preset, copy.dates);
         return {
@@ -62,7 +62,7 @@ export function DateRangePresetPicker<TKey extends string = DateRangePreset>({
             disabled: definition.disabled,
             onSelect: () => {
                 onSelect?.(definition.key);
-                onValueChange?.(resolvePresetRange(definition, resolvedToday), definition.key);
+                onValueChange?.(resolvePresetRange(definition, today ?? localTodayIsoDate()), definition.key);
             },
         };
     });

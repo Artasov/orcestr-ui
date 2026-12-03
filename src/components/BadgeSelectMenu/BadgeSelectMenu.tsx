@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { LuCheck } from 'react-icons/lu';
 
 import { Badge } from '../Badge/Badge.js';
@@ -56,6 +56,12 @@ export function BadgeSelectMenu<V extends string = string>({
     const [highlightedValue, setHighlightedValue] = useState<V | null>(null);
     const { systemStyle, restProps } = splitSystemProps(props);
     const locked = disabled || loading;
+
+    useEffect(() => {
+        if (!locked) return;
+        setOpen(false);
+        setHighlightedValue(null);
+    }, [locked]);
 
     const currentValue = value ?? items[0]?.value ?? null;
     const currentItem = useMemo(

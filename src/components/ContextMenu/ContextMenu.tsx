@@ -13,14 +13,16 @@ import {
     type Ref,
 } from 'react';
 
+import { useOverlayEscape } from '../../hooks/useOverlayEscape.js';
 import { cn } from '../../utils/cn.js';
 import { composeRefs } from '../../utils/composeRefs.js';
 import { ActionConfirmModal } from '../Action/ActionConfirmModal.js';
 import { MenuContent, type MenuItem } from '../Menu/Menu.js';
 import {
+    OverlayLayerParent,
     overlayLayerZIndex,
     useOverlayContext,
-    useOverlayLayerIndex,
+    useOverlayLayer,
 } from '../Overlay/OverlayProvider.js';
 import { Portal } from '../Portal/Portal.js';
 
@@ -56,7 +58,8 @@ export function ContextMenu({
             previousFocusRef.current?.focus({ preventScroll: true });
         }
     }, [close]);
-    const layerIndex = useOverlayLayerIndex(point !== null);
+    const { id: layerId, index: layerIndex } = useOverlayLayer(point !== null);
+    useOverlayEscape(layerRef, point !== null && overlay.portalReady, closeWithFocus);
 
     useEffect(() => {
         if (!point) return;
@@ -65,24 +68,16 @@ export function ContextMenu({
             if (target instanceof Node && layerRef.current?.contains(target)) return;
             close();
         };
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape' || event.defaultPrevented) return;
-            if (event.target instanceof HTMLElement && event.target.closest('[data-oui-menu-submenu]')) return;
-            event.preventDefault();
-            closeWithFocus();
-        };
         const handleViewportChange = () => close();
         document.addEventListener('pointerdown', handlePointerDown, true);
-        document.addEventListener('keydown', handleKeyDown, true);
         window.addEventListener('resize', handleViewportChange);
         window.addEventListener('scroll', handleViewportChange, true);
         return () => {
             document.removeEventListener('pointerdown', handlePointerDown, true);
-            document.removeEventListener('keydown', handleKeyDown, true);
             window.removeEventListener('resize', handleViewportChange);
             window.removeEventListener('scroll', handleViewportChange, true);
         };
-    }, [close, closeWithFocus, point]);
+    }, [close, point]);
 
     useLayoutEffect(() => {
         if (!point || !layerRef.current) {
@@ -137,6 +132,7 @@ export function ContextMenu({
                         )}
                         data-state="opening"
                         data-layer="dropdown"
+                        data-oui-layer-id={layerId}
                         data-oui-layer-index={layerIndex}
                         data-testid={testId}
                         style={{
@@ -147,12 +143,14 @@ export function ContextMenu({
                         }}
                         onClick={(event) => event.stopPropagation()}
                     >
-                        <MenuContent
-                            items={items}
-                            close={closeWithFocus}
-                            requestConfirmation={setConfirmItem}
-                            testId={testId ? `${testId}-list` : undefined}
-                        />
+                        <OverlayLayerParent.Provider value={layerId}>
+                            <MenuContent
+                                items={items}
+                                close={closeWithFocus}
+                                requestConfirmation={setConfirmItem}
+                                testId={testId ? `${testId}-list` : undefined}
+                            />
+                        </OverlayLayerParent.Provider>
                     </div>
                 </Portal>
             ) : null}

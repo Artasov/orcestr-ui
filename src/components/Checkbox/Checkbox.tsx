@@ -2,6 +2,7 @@
 
 import {
     forwardRef,
+    useCallback,
     useEffect,
     useRef,
     useState,
@@ -12,6 +13,7 @@ import {
 import { LuCheck, LuMinus } from 'react-icons/lu';
 
 import { cn } from '../../utils/cn.js';
+import { useNativeFormReset } from '../../hooks/useNativeFormReset.js';
 import { composeRefs } from '../../utils/composeRefs.js';
 
 export type CheckboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'checked'> & {
@@ -41,6 +43,8 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
     const [internalChecked, setInternalChecked] = useState(Boolean(defaultChecked));
     const actualChecked = checked ?? internalChecked;
     const inputChecked = actualChecked === 'indeterminate' ? false : actualChecked;
+    const handleReset = useCallback((input: HTMLInputElement) => setInternalChecked(input.checked), []);
+    useNativeFormReset(inputRef, checked === undefined, props.form, handleReset);
     const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
         if (checked === undefined) setInternalChecked(event.target.checked);
         onChange?.(event);
@@ -63,7 +67,8 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(function Che
             <input
                 ref={composeRefs(inputRef, ref)}
                 type="checkbox"
-                checked={inputChecked}
+                checked={checked === undefined ? undefined : inputChecked}
+                defaultChecked={checked === undefined ? defaultChecked : undefined}
                 disabled={disabled}
                 onChange={handleChange}
                 {...props}

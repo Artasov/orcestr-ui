@@ -23,7 +23,7 @@ import { cn } from '../../utils/cn.js';
 import {
     overlayLayerZIndex,
     useOverlayContext,
-    useOverlayLayerIndex,
+    useOverlayLayer,
 } from '../Overlay/OverlayProvider.js';
 import { Portal } from '../Portal/Portal.js';
 
@@ -102,7 +102,7 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
         collisionBoundary: 'viewport',
         maxContentWidth: 320,
     });
-    const layerIndex = useOverlayLayerIndex(present);
+    const { id: layerId, index: layerIndex } = useOverlayLayer(present);
     const clearOpenTimer = useCallback(() => {
         if (openTimerRef.current === null) return;
         window.clearTimeout(openTimerRef.current);
@@ -249,6 +249,7 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(function Tooltip(
                         className={cn('oui-tooltip-content', className)}
                         data-state={state}
                         data-layer="dropdown"
+                        data-oui-layer-id={layerId}
                         data-oui-layer-index={layerIndex}
                         data-testid={testId ? `${testId}-content` : undefined}
                         style={{

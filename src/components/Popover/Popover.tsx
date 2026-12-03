@@ -26,15 +26,17 @@ import { useDisclosure } from '../../hooks/useDisclosure.js';
 import type { OpenAutoFocusEvent } from '../../hooks/useFocusTrap.js';
 import { type FloatingAlign, type FloatingSide } from '../../hooks/useFloatingPosition.js';
 import { useFloatingLayer } from '../../hooks/useFloatingLayer.js';
+import { useOverlayEscape } from '../../hooks/useOverlayEscape.js';
 import { useOutsidePointerDown } from '../../hooks/useOutsidePointerDown.js';
 import { splitSystemProps, type SystemProps } from '../../theme/systemProps.js';
 import { OrcestrThemeContext } from '../../theme/useTheme.js';
 import { composeRefs } from '../../utils/composeRefs.js';
 import { cn } from '../../utils/cn.js';
 import {
+    OverlayLayerParent,
     overlayLayerZIndex,
     useOverlayContext,
-    useOverlayLayerIndex,
+    useOverlayLayer,
 } from '../Overlay/OverlayProvider.js';
 import { Portal } from '../Portal/Portal.js';
 
@@ -118,6 +120,8 @@ export function Popover({
     const disclosure = useDisclosure({ open, defaultOpen, onOpenChange });
     const { open: isOpen, close: closeDisclosure, toggle } = disclosure;
     const previousFocusRef = useRef<HTMLElement | null>(null);
+    const openAutoFocusRef = useRef(onOpenAutoFocus);
+    openAutoFocusRef.current = onOpenAutoFocus;
     const { triggerRef, contentRef, mountContentRef, present, state, style } = useFloatingLayer<
         HTMLElement,
         HTMLDivElement
@@ -131,7 +135,7 @@ export function Popover({
         avoidTriggerOverlap,
         matchTriggerWidth,
     });
-    const layerIndex = useOverlayLayerIndex(present);
+    const { id: layerId, index: layerIndex } = useOverlayLayer(present);
     const combinedContentRef = useMemo(
         () => composeRefs(mountContentRef, externalContentRef),
         [mountContentRef, externalContentRef],
@@ -202,36 +206,47 @@ export function Popover({
     );
     useOutsidePointerDown([triggerRef, contentRef], isOpen, handleOutsidePointerDown);
 
+    useLayoutEffect(() => {
+        if (!isOpen) return;
+        const ownerDocument = triggerRef.current?.ownerDocument ?? document;
+        const active = ownerDocument.activeElement as HTMLElement | null;
+        previousFocusRef.current = active && contentRef.current?.contains(active)
+            ? triggerRef.current
+            : active;
+    }, [contentRef, isOpen, triggerRef]);
+
+    const active = isOpen && present && overlay.portalReady;
+    const positioned = isPositioned(style);
     useEffect(() => {
-        if (!isOpen || !overlay.portalReady) return;
-        previousFocusRef.current =
-            document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const content = contentRef.current;
+        if (!active || !positioned || !content) return;
+        const previousFocus = previousFocusRef.current;
         let prevented = false;
-        onOpenAutoFocus?.({
+        openAutoFocusRef.current?.({
             preventDefault: () => {
                 prevented = true;
             },
         });
-        if (!prevented) {
-            const first = contentRef.current?.querySelector<HTMLElement>(
+        const focused = content.ownerDocument.activeElement;
+        const focusInside = content.contains(focused) || [...branches.current].some((branch) => branch.contains(focused));
+        if (!prevented && !focusInside) {
+            const first = content.querySelector<HTMLElement>(
                 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
             );
-            (first ?? contentRef.current)?.focus({ preventScroll: true });
+            (first ?? content).focus({ preventScroll: true });
         }
-        const onKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape' || event.defaultPrevented) return;
-            if (branches.current.size > 0) return;
-            onEscapeKeyDown?.(event);
-            if (event.defaultPrevented) return;
-            event.preventDefault();
-            closeDisclosure();
-        };
-        document.addEventListener('keydown', onKeyDown, true);
         return () => {
-            document.removeEventListener('keydown', onKeyDown, true);
-            previousFocusRef.current?.focus?.();
+            const nowFocused = content.ownerDocument.activeElement;
+            if (nowFocused === content.ownerDocument.body || content.contains(nowFocused)) {
+                previousFocus?.focus({ preventScroll: true });
+            }
         };
-    }, [closeDisclosure, isOpen, onEscapeKeyDown, onOpenAutoFocus, overlay.portalReady]);
+    }, [active, contentRef, positioned]);
+
+    useOverlayEscape(contentRef, active, (event) => {
+        onEscapeKeyDown?.(event);
+        if (!event.defaultPrevented) closeDisclosure();
+    });
 
     const handleTriggerClick = useCallback(
         (event: ReactMouseEvent<HTMLElement>) => {
@@ -286,6 +301,7 @@ export function Popover({
                         data-state={state}
                         data-layout-ready={layoutMotionReady ? 'true' : undefined}
                         data-layer="dropdown"
+                        data-oui-layer-id={layerId}
                         data-oui-layer-index={layerIndex}
                         data-oui-theme={themeContext?.mode}
                         data-testid={testId ? `${testId}-content` : undefined}
@@ -300,14 +316,18 @@ export function Popover({
                         }}
                         {...restProps}
                         tabIndex={-1}
+                        inert={!isOpen || restProps.inert}
+                        aria-hidden={!isOpen || restProps['aria-hidden']}
                     >
-                        {layoutMotion ? (
-                            <div ref={layoutContentRef} className="oui-popover-layout-content">
-                                {children}
-                            </div>
-                        ) : (
-                            children
-                        )}
+                        <OverlayLayerParent.Provider value={layerId}>
+                            {layoutMotion ? (
+                                <div ref={layoutContentRef} className="oui-popover-layout-content">
+                                    {children}
+                                </div>
+                            ) : (
+                                children
+                            )}
+                        </OverlayLayerParent.Provider>
                     </div>
                 </Portal>
             ) : null}

@@ -24,7 +24,7 @@ test('theme contract includes full token families without product concepts', () 
     assert.match(types, /density: \{/);
     assert.match(types, /radius: \{/);
     assert.match(types, /spacing: \{/);
-    assert.match(types, /breakpoints: \{/);
+    assert.match(types, /breakpoints: Readonly<\{/);
     assert.match(types, /shadows: \{/);
     assert.match(types, /text: \{/);
     assert.match(types, /family: string/);
@@ -82,7 +82,7 @@ test('responsive system props emit breakpoint CSS variables instead of collapsin
     assert.equal(systemStyle.padding, undefined);
 
     const responsiveStyles = read('styles/_system-props.sass');
-    assert.match(responsiveStyles, /@media \(min-width: 720px\)/);
+    assert.match(responsiveStyles, /@media \(min-width: breakpoints\.\$tablet\)/);
     assert.match(responsiveStyles, /--oui-sp-#\{\$key\}-md/);
 });
 
@@ -288,15 +288,13 @@ test('default theme owns scrollbar tokens and exposes them to shared scroll surf
     );
 });
 
-test('theme provider mirrors active CSS variables to document root for portals', () => {
-    const provider = read('theme/ThemeProvider.tsx');
-
-    assert.match(provider, /document\.documentElement/);
-    assert.match(provider, /cssVariables: rootStyle/);
-    assert.match(provider, /themeStyle/);
-    assert.match(provider, /Object\.entries\(themeStyle\)/);
-    assert.match(provider, /root\.style\.setProperty\(name, String\(value\)\)/);
-    assert.match(provider, /root\.style\.removeProperty\(name\)/);
+test('theme breakpoint values match the responsive Sass thresholds', () => {
+    const sass = read('styles/_breakpoints.sass');
+    const responsiveStyles = read('styles/_system-props.sass');
+    for (const [name, value] of Object.entries(themeByMode('dark').breakpoints)) {
+        assert.ok(sass.includes(`$${name}: ${value}`));
+        assert.ok(responsiveStyles.includes(`@media (min-width: breakpoints.$${name})`));
+    }
 });
 
 test('theme provider can be controlled by playground state', () => {

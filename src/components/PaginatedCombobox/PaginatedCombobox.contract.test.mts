@@ -153,7 +153,7 @@ test('BadgeSelectMenu uses the shared selection dropdown surface', () => {
 test('PaginatedCombobox exposes retry contract for failed page loads', () => {
     const source = read('components/PaginatedCombobox/PaginatedCombobox.tsx');
     assert.match(source, /trigger\?: ReactNode/);
-    assert.match(source, /trigger \?\? \(/);
+    assert.match(source, /customTrigger \?\? \(/);
     assert.match(source, /retryLabel\?: ReactNode/);
     assert.match(source, /actualRetryLabel/);
 });
@@ -251,7 +251,7 @@ test('PaginatedCombobox keeps loader identity and touch scrolling stable', () =>
     const styles = read('styles/_selection.sass');
 
     assert.match(source, /const loadPageRef = useRef\(loadPage\)/);
-    assert.match(source, /loadPageRef\.current\(page, search/);
+    assert.match(source, /loadPageRef\.current\(page, lookupScope\.search/);
     assert.match(source, /\{ root: scrollNode, threshold: 0\.1 \}/);
     assert.match(styles, /\.oui-combobox-scroll[\s\S]*?touch-action: pan-y/);
 });

@@ -700,7 +700,7 @@ export function ExampleThemePlayground({
                                     title={tokenSectionLabel(section, locale)}
                                     section={section}
                                     values={tokenSectionValues(theme, section)}
-                                    onTokenChange={(key, value) =>
+                                    onTokenChange={section === 'breakpoints' ? undefined : (key, value) =>
                                         updateFlatToken(onThemeOverridesChange, section, key, value)
                                     }
                                 />
@@ -823,7 +823,7 @@ function TokenSection({
     section: FlatTokenSection | 'status';
     statusKey?: keyof OrcestrTheme['status'];
     values: TokenValueRecord;
-    onTokenChange: (key: string, value: string | number | false) => void;
+    onTokenChange?: (key: string, value: string | number | false) => void;
 }) {
     return (
         <div className="oui-theme-token-section">
@@ -831,7 +831,7 @@ function TokenSection({
                 {title}
             </Text>
             <div className="oui-theme-token-grid">
-                {Object.entries(values).map(([key, value]) => (
+                {Object.entries(values).map(([key, value]) => onTokenChange ? (
                     <ThemeTokenControl
                         key={`${title}-${key}`}
                         label={readableTokenName(key)}
@@ -840,6 +840,11 @@ function TokenSection({
                         value={value}
                         onChange={(next) => onTokenChange(key, next)}
                     />
+                ) : (
+                    <Flex key={key} col g={1}>
+                        <Text fs="12px" tone="muted">{readableTokenName(key)}</Text>
+                        <Text fs="13px">{String(value)}</Text>
+                    </Flex>
                 ))}
             </div>
         </div>
@@ -1004,7 +1009,7 @@ function ThemeTokenControl({
 
 function updateFlatToken(
     updateOverrides: Dispatch<SetStateAction<OrcestrThemeOverrides>>,
-    section: FlatTokenSection,
+    section: Exclude<FlatTokenSection, 'breakpoints'>,
     key: string,
     value: string | number | false,
 ) {

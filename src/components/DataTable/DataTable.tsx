@@ -124,6 +124,7 @@ export type DataTableProps<T> = {
 };
 
 const EMPTY_ROW_KEYS: ReadonlyArray<string> = [];
+const INITIAL_VIRTUAL_VIEWPORT_HEIGHT = 440;
 
 export function DataTable<T>({
     rows,
@@ -164,8 +165,9 @@ export function DataTable<T>({
     const actualColumnWidths = columnSettings?.columnWidths ?? columnWidths;
     const [resizingColumnKey, setResizingColumnKey] = useState<string | null>(null);
     const [scrollState, setScrollState] = useState({ top: 0, height: 0 });
-    const [activeRowIndex, setActiveRowIndex] = useState<number | null>(null);
+    const [activeRow, setActiveRow] = useState<{ key: string; row: T } | null>(null);
     const gridId = useId();
+    const scrollNodeRef = useRef<HTMLDivElement>(null);
     const horizontalScrollAnimationRef = useRef<number | null>(null);
     const horizontalScrollTargetRef = useRef<number | null>(null);
     const sortItems = normalizeSort(sort);
@@ -186,29 +188,49 @@ export function DataTable<T>({
             })),
         [rowKey, rows],
     );
+    const activeRowIndex = useMemo(() => {
+        if (!activeRow) return null;
+        const index = keyedRows.findIndex((item) =>
+            rowKey ? item.key === activeRow.key : Object.is(item.row, activeRow.row),
+        );
+        return index === -1 ? null : index;
+    }, [activeRow, keyedRows, rowKey]);
+    const usesInternalVirtualWindow = virtualized && !virtualWindow;
+    const initialViewportHeight = typeof height === 'number' && height > 0
+        ? Math.min(height, INITIAL_VIRTUAL_VIEWPORT_HEIGHT)
+        : INITIAL_VIRTUAL_VIEWPORT_HEIGHT;
+    const viewportHeight = scrollState.height || initialViewportHeight;
     const internalVirtualWindow = useMemo(() => {
-        if (!virtualized || virtualWindow || scrollState.height <= 0) return null;
+        if (!usesInternalVirtualWindow) return null;
         return calculateDataTableVirtualWindow({
             rowCount: keyedRows.length,
             scrollTop: scrollState.top,
-            viewportHeight: scrollState.height,
+            viewportHeight,
             rowHeight: virtualRowHeight,
             overscan: virtualOverscan,
         });
     }, [
         keyedRows.length,
-        scrollState.height,
         scrollState.top,
-        virtualized,
+        usesInternalVirtualWindow,
+        viewportHeight,
         virtualOverscan,
         virtualRowHeight,
-        virtualWindow,
     ]);
     const actualVirtualWindow = virtualWindow ?? internalVirtualWindow;
     const renderedRows = useMemo(() => {
         if (!virtualized || !actualVirtualWindow) return keyedRows;
         return keyedRows.slice(actualVirtualWindow.start, actualVirtualWindow.end);
     }, [actualVirtualWindow, keyedRows, virtualized]);
+    const rowStartIndex = virtualized ? (actualVirtualWindow?.start ?? 0) : 0;
+    const hasDataRows = !error && !isLoading;
+    const renderedActiveRowIndex =
+        hasDataRows &&
+        activeRowIndex !== null &&
+        activeRowIndex >= rowStartIndex &&
+        activeRowIndex < rowStartIndex + renderedRows.length
+            ? activeRowIndex
+            : null;
     const selectedSet = useMemo(() => new Set(selectedRowKeys), [selectedRowKeys]);
     const expandedSet = useMemo(
         () => new Set(expansion?.expandedRowKeys ?? []),
@@ -242,21 +264,29 @@ export function DataTable<T>({
             }),
         [actualColumnWidths, expansion, selectable, visibleColumns],
     );
+    const measureScrollRoot = useCallback((node: HTMLDivElement) => {
+        const { scrollTop, clientHeight } = node;
+        setScrollState((current) => stableScrollState(current, scrollTop, clientHeight));
+    }, []);
     const attachScrollRoot = useCallback(
         (node: HTMLDivElement | null) => {
+            scrollNodeRef.current = node;
             scrollRootRef?.(node);
-            if (!node) return;
-            setScrollState((current) =>
-                stableScrollState(current, node.scrollTop, node.clientHeight),
-            );
         },
         [scrollRootRef],
     );
-
     const handleScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
-        const node = event.currentTarget;
-        setScrollState((current) => stableScrollState(current, node.scrollTop, node.clientHeight));
-    }, []);
+        measureScrollRoot(event.currentTarget);
+    }, [measureScrollRoot]);
+
+    useEffect(() => {
+        const node = scrollNodeRef.current;
+        if (!usesInternalVirtualWindow || !node) return;
+        measureScrollRoot(node);
+        const observer = new ResizeObserver(() => measureScrollRoot(node));
+        observer.observe(node);
+        return () => observer.disconnect();
+    }, [measureScrollRoot, usesInternalVirtualWindow]);
 
     const cancelHorizontalScrollAnimation = useCallback(() => {
         horizontalScrollTargetRef.current = null;
@@ -430,50 +460,53 @@ export function DataTable<T>({
     };
 
     const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-        if (keyedRows.length === 0) return;
-        if (event.key === 'ArrowDown') {
+        if (
+            event.target !== event.currentTarget ||
+            event.defaultPrevented ||
+            !hasDataRows ||
+            keyedRows.length === 0
+        ) return;
+
+        const lastIndex = keyedRows.length - 1;
+        let nextIndex: number | undefined;
+        if (event.key === 'ArrowDown') nextIndex = Math.min(lastIndex, (activeRowIndex ?? -1) + 1);
+        else if (event.key === 'ArrowUp') nextIndex = Math.max(0, (activeRowIndex ?? keyedRows.length) - 1);
+        else if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = lastIndex;
+
+        if (nextIndex !== undefined) {
             event.preventDefault();
-            setActiveRowIndex((current) => Math.min(keyedRows.length - 1, (current ?? -1) + 1));
-        } else if (event.key === 'ArrowUp') {
-            event.preventDefault();
-            setActiveRowIndex((current) => Math.max(0, (current ?? keyedRows.length) - 1));
-        } else if (event.key === 'Home') {
-            event.preventDefault();
-            setActiveRowIndex(0);
-        } else if (event.key === 'End') {
-            event.preventDefault();
-            setActiveRowIndex(keyedRows.length - 1);
-        } else if (event.key === 'Enter') {
-            if (activeRowIndex == null) return;
-            const item = keyedRows[activeRowIndex];
-            if (item) onRowClick?.(item.row);
+            setActiveRow(keyedRows[nextIndex]!);
+            return;
+        }
+        if (renderedActiveRowIndex === null) return;
+        const item = keyedRows[renderedActiveRowIndex]!;
+
+        if (event.key === 'Enter') {
+            onRowClick?.(item.row);
         } else if (event.key === ' ' && selectable) {
-            if (activeRowIndex == null) return;
-            const item = keyedRows[activeRowIndex];
-            if (item) {
-                event.preventDefault();
-                toggleRow(item.key);
-            }
-        } else if (event.key === 'ArrowRight' && expansion) {
-            if (activeRowIndex == null) return;
-            const item = keyedRows[activeRowIndex];
-            if (item && !expandedSet.has(item.key)) toggleExpandedRow(item.key);
-        } else if (event.key === 'ArrowLeft' && expansion) {
-            if (activeRowIndex == null) return;
-            const item = keyedRows[activeRowIndex];
-            if (item && expandedSet.has(item.key)) toggleExpandedRow(item.key);
+            event.preventDefault();
+            toggleRow(item.key);
+        } else if (event.key === 'ArrowRight' && expansion && !expandedSet.has(item.key)) {
+            toggleExpandedRow(item.key);
+        } else if (event.key === 'ArrowLeft' && expansion && expandedSet.has(item.key)) {
+            toggleExpandedRow(item.key);
         }
     };
 
     useEffect(() => {
-        if (!virtualized || activeRowIndex === null) return;
+        if (activeRow && activeRowIndex === null) setActiveRow(null);
+    }, [activeRow, activeRowIndex]);
+
+    useEffect(() => {
+        const scrollNode = scrollNodeRef.current;
+        if (!virtualized || activeRowIndex === null || !scrollNode || document.activeElement !== scrollNode) return;
         const node = document.getElementById(`${gridId}-row-${activeRowIndex}`);
         if (node) {
             node.scrollIntoView({ block: 'nearest' });
             return;
         }
-        const scrollNode = document.getElementById(gridId);
-        if (scrollNode) scrollNode.scrollTop = activeRowIndex * virtualRowHeight;
+        scrollNode.scrollTop = activeRowIndex * virtualRowHeight;
     }, [activeRowIndex, gridId, virtualized, virtualRowHeight]);
 
     if (virtualized && (rowGroup || expansion)) {
@@ -517,10 +550,12 @@ export function DataTable<T>({
                 aria-rowcount={total ?? rows.length}
                 aria-colcount={colSpan}
                 aria-activedescendant={
-                    activeRowIndex === null ? undefined : `${gridId}-row-${activeRowIndex}`
+                    renderedActiveRowIndex === null
+                        ? undefined
+                        : `${gridId}-row-${renderedActiveRowIndex}`
                 }
                 data-testid={testId}
-                onScroll={virtualized ? handleScroll : undefined}
+                onScroll={usesInternalVirtualWindow ? handleScroll : undefined}
                 onWheel={handleWheel}
                 onPointerDown={cancelHorizontalScrollAnimation}
                 onMouseDown={cancelHorizontalScrollAnimation}
@@ -707,10 +742,7 @@ export function DataTable<T>({
                                     expandedSet,
                                     expansion: localizedExpansion,
                                     renderedRows,
-                                    rowStartIndex:
-                                        virtualized && actualVirtualWindow
-                                            ? actualVirtualWindow.start
-                                            : 0,
+                                    rowStartIndex,
                                     gridId,
                                     rowContextMenuActions,
                                     rowGroup,
@@ -840,12 +872,15 @@ function DataTableRow<T>({
     const actions = getActions?.(row) ?? [];
     if (actions.length === 0) return rowNode;
 
-    const menuItems: MenuItem[] = actions.map(({ children: _children, onSelect, ...action }) => ({
-        ...action,
-        onSelect: () => onSelect?.(row),
-    }));
+    return <ContextMenu items={bindRowMenuActions(actions, row)}>{rowNode}</ContextMenu>;
+}
 
-    return <ContextMenu items={menuItems}>{rowNode}</ContextMenu>;
+function bindRowMenuActions<T>(items: ReadonlyArray<DataTableRowAction<T>>, row: T): MenuItem[] {
+    return items.map(({ children, onSelect, ...action }) => ({
+        ...action,
+        children: children && bindRowMenuActions(children, row),
+        onSelect: onSelect && (() => onSelect(row)),
+    }));
 }
 
 const MemoizedDataTableRow = memo(DataTableRow) as typeof DataTableRow;

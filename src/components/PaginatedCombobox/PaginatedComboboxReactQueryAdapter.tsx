@@ -1,13 +1,14 @@
 'use client';
 
-import { useCallback, useRef } from 'react';
-import { type QueryKey, type UseQueryOptions, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { hashKey, type QueryKey, type UseQueryOptions, useQueryClient } from '@tanstack/react-query';
 
 import {
     PaginatedCombobox as CorePaginatedCombobox,
     type PaginatedComboboxProps as CorePaginatedComboboxProps,
     type PaginatedResult,
 } from './PaginatedCombobox.js';
+import { validateLookupPage } from './validateLookupPage.js';
 
 export type PaginatedComboboxQueryParams = {
     page: number;
@@ -37,7 +38,9 @@ export function usePaginatedComboboxQueryLoader<TItem, TQueryKey extends QueryKe
 }: PaginatedComboboxQueryLoaderOptions<TItem, TQueryKey>) {
     const queryClient = useQueryClient();
     const optionsRef = useRef({ queryKey, queryFn, staleTime });
-    optionsRef.current = { queryKey, queryFn, staleTime };
+    useLayoutEffect(() => {
+        optionsRef.current = { queryKey, queryFn, staleTime };
+    }, [queryKey, queryFn, staleTime]);
 
     return useCallback(
         (page: number, search: string, options: { signal: AbortSignal; pageSize?: number }) => {
@@ -50,7 +53,8 @@ export function usePaginatedComboboxQueryLoader<TItem, TQueryKey extends QueryKe
 
             return queryClient.fetchQuery({
                 queryKey: resolvedQueryKey,
-                queryFn: ({ signal }) => current.queryFn({ ...params, signal }),
+                queryFn: ({ signal }) => current.queryFn({ ...params, signal })
+                    .then((result) => validateLookupPage(page, result)),
                 staleTime: current.staleTime,
             });
         },
@@ -80,6 +84,8 @@ export function ReactQueryPaginatedCombobox<T>({
     resetKey,
     ...props
 }: ReactQueryPaginatedComboboxProps<T>) {
+    const queryHash = hashKey(queryKey);
+    const resultScope = useMemo(() => ({ queryHash, resetKey }), [queryHash, resetKey]);
     const cachedLoadPage = usePaginatedComboboxQueryLoader<T>({
         queryKey: ({ page, search, pageSize: requestedPageSize }) => [
             ...queryKey,
@@ -99,7 +105,7 @@ export function ReactQueryPaginatedCombobox<T>({
             {...props}
             loadPage={cachedLoadPage}
             pageSize={pageSize}
-            resetKey={resetKey}
+            resetKey={resultScope}
         />
     );
 }

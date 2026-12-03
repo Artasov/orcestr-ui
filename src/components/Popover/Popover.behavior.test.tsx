@@ -11,6 +11,37 @@ const { Select } = await import('../Select/Select.js');
 afterEach(cleanup);
 after(restoreDom);
 
+test('opening a popover runs autofocus with mounted content and restores the trigger on Escape', async (context) => {
+    context.mock.method(HTMLElement.prototype, 'getBoundingClientRect', () => new window.DOMRect(20, 20, 180, 65));
+    const calls: string[] = [];
+    const scenario = (label: string) => (
+        <OrcestrUiProvider>
+            <Popover trigger={<button>Open filters</button>} onOpenAutoFocus={() => {
+                assert.ok(screen.getByRole('button', { name: 'Clear filters' }));
+                calls.push(label);
+            }}>
+                <button>Clear filters</button>
+                <button>Apply filters</button>
+            </Popover>
+        </OrcestrUiProvider>
+    );
+
+    const view = render(scenario('open'));
+    const trigger = screen.getByRole('button', { name: 'Open filters' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    assert.equal(document.activeElement, await screen.findByRole('button', { name: 'Clear filters' }));
+    assert.deepEqual(calls, ['open']);
+
+    const apply = screen.getByRole('button', { name: 'Apply filters' });
+    apply.focus();
+    view.rerender(scenario('rerender'));
+    assert.equal(document.activeElement, apply);
+    assert.deepEqual(calls, ['open']);
+    fireEvent.keyDown(apply, { key: 'Escape' });
+    assert.equal(document.activeElement, trigger);
+});
+
 test('a nested Select portal is inside its parent interaction boundary and Escape closes one level at a time', async (context) => {
     context.mock.method(HTMLElement.prototype, 'getBoundingClientRect', function () {return new window.DOMRect(20, 20, 240, 160);});
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {configurable: true, value() {}});

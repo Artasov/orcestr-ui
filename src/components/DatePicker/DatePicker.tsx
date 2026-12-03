@@ -2,7 +2,7 @@
 
 import {
     useCallback,
-    useEffect,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -10,10 +10,11 @@ import {
     type MouseEvent,
     type ReactNode,
 } from 'react';
-import { LuCalendarDays, LuChevronLeft, LuChevronRight } from 'react-icons/lu';
+import { LuCalendarDays, LuChevronLeft, LuChevronRight, LuX } from 'react-icons/lu';
 
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import { Button } from '../Button/Button.js';
+import { Flex } from '../Flex/Flex.js';
 import { IconButton } from '../IconButton/IconButton.js';
 import { Popover } from '../Popover/Popover.js';
 import { TextField } from '../TextField/TextField.js';
@@ -22,6 +23,7 @@ import {
     clampDate,
     formatDateLabel,
     formatMonthLabel,
+    isDateSelectable,
     isValidCalendarDate,
     localTodayIsoDate,
     monthCursorForDate,
@@ -31,6 +33,8 @@ import {
     weekdayLabels,
     type DatePickerDisabledDate,
 } from './DatePickerState.js';
+
+type CalendarCursor = { open: boolean; month: string; date?: string };
 
 export type DatePickerProps = {
     value: string;
@@ -85,59 +89,79 @@ export function DatePicker({
         if (controlledOpen === undefined) setInternalOpen(next);
         onOpenChange?.(next);
     }, [controlledOpen, onOpenChange]);
-    const [cursorMonth, setCursorMonth] = useState(() => monthCursorForDate(value));
-    const [focusedDate, setFocusedDate] = useState(() =>
-        initialFocusDate(value, min, max, disabledDate),
+    const [cursor, setCursor] = useState<CalendarCursor>(() =>
+        calendarCursor(open, value, min, max, disabledDate),
     );
-    const gridRef = useRef<HTMLDivElement | null>(null);
+    if (cursor.open !== open) {
+        // A programmatic opening uses the current value and bounds as well.
+        setCursor(open ? calendarCursor(open, value, min, max, disabledDate) : { ...cursor, open });
+    }
+    const cursorMonth = cursor.month;
+    const activeDayRef = useRef<HTMLButtonElement | null>(null);
+    const inputRef = useRef<HTMLInputElement | null>(null);
+    const focusDayOnRender = useRef(false);
+    const blocked = disabled || readOnly;
+    const today = localTodayIsoDate();
+    const canSelectToday = !blocked && isDateSelectable(today, min, max, disabledDate);
+    const canClear = clearable && !blocked && Boolean(value);
     const monthState = useMemo(
         () =>
             calendarMonthState({
                 cursorMonth,
                 selectedDate: value,
+                today,
                 min,
                 max,
                 disabledDate,
             }),
-        [cursorMonth, disabledDate, max, min, value],
+        [cursorMonth, disabledDate, max, min, today, value],
     );
+    const activeDate = useMemo(() => {
+        if (blocked) return undefined;
+        const days = monthState.weeks.flat();
+        return (days.find((day) => !day.disabled && day.date === cursor.date)
+            ?? days.find((day) => !day.disabled && !day.outsideMonth)
+            ?? days.find((day) => !day.disabled))?.date;
+    }, [blocked, cursor.date, monthState]);
     const weekdays = useMemo(() => weekdayLabels(actualLocale), [actualLocale]);
     const displayValue = value ? formatDateLabel(value, actualLocale) : '';
-    const preventCalendarAutoFocus = useCallback((event: {preventDefault: () => void}) => event.preventDefault(), []);
 
-    useEffect(() => {
-        if (!open) return;
-        const frame = window.requestAnimationFrame(() => {
-            const selector = `[data-oui-date="${cssAttr(focusedDate)}"]`;
-            gridRef.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
-        });
-        return () => window.cancelAnimationFrame(frame);
-    }, [cursorMonth, focusedDate, open]);
+    useLayoutEffect(() => {
+        if (!open || !focusDayOnRender.current) return;
+        focusDayOnRender.current = false;
+        activeDayRef.current?.focus({ preventScroll: true });
+    }, [cursor, open]);
 
     const selectDate = (nextValue: string) => {
-        if (disabled || readOnly) return;
-        onValueChange(clampDate(nextValue, min, max));
+        if (blocked || !isDateSelectable(nextValue, min, max, disabledDate)) return;
+        onValueChange(nextValue);
         if (closeOnSelect) setOpen(false);
+    };
+    const clearDate = () => {
+        if (!canClear) return;
+        onValueChange('');
+        if (open) setOpen(false);
     };
     const openCalendar = (event: MouseEvent<HTMLButtonElement>) => {
         event.preventDefault();
         event.stopPropagation();
-        if (disabled || readOnly) return;
-        setCursorMonth(monthCursorForDate(value));
-        setFocusedDate(initialFocusDate(value, min, max, disabledDate));
+        if (blocked) return;
         setOpen(true);
+    };
+    const moveMonth = (direction: 1 | -1) => {
+        setCursor((current) => ({ open, month: shiftMonth(current.month, direction) }));
     };
     const focusDate = useCallback(
         (candidate: string, direction: 1 | -1) => {
             const next = findEnabledDate(candidate, direction, min, max, disabledDate);
             if (!next) return;
-            setFocusedDate(next);
-            setCursorMonth(monthCursorForDate(next));
+            focusDayOnRender.current = true;
+            setCursor((current) => ({ ...current, date: next, month: monthCursorForDate(next) }));
         },
         [disabledDate, max, min],
     );
     const handleDayKeyDown = useCallback(
-        (event: KeyboardEvent<HTMLButtonElement>, date: string, disabledDay: boolean) => {
+        (event: KeyboardEvent<HTMLButtonElement>, date: string) => {
             let next: string | null = null;
             let direction: 1 | -1 = 1;
             switch (event.key) {
@@ -176,7 +200,7 @@ export function DatePicker({
                 case 'Enter':
                 case ' ':
                     event.preventDefault();
-                    if (!disabledDay) selectDate(date);
+                    selectDate(date);
                     return;
                 default:
                     return;
@@ -191,43 +215,59 @@ export function DatePicker({
         <Popover
             open={open}
             onOpenChange={(nextOpen) => {
-                if (readOnly && nextOpen) return;
-                if (nextOpen) {
-                    const nextFocus = initialFocusDate(value, min, max, disabledDate);
-                    setFocusedDate(nextFocus);
-                    setCursorMonth(monthCursorForDate(nextFocus));
-                }
-                setOpen(nextOpen);
+                if (!nextOpen || !blocked) setOpen(nextOpen);
             }}
-            disabled={disabled || readOnly}
+            disabled={blocked}
             matchTriggerWidth={false}
             sideOffset={6}
             testId={testId ? `${testId}-popover` : undefined}
             trigger={
                 trigger ?? <TextField
+                    ref={inputRef}
                     value={displayValue}
                     placeholder={placeholder}
                     readOnly
                     disabled={disabled}
-                    clearable={clearable && Boolean(value) && !readOnly}
                     testId={testId}
                     aria-label={openCalendarLabel ?? copy.common.openCalendar}
-                    onClear={() => onValueChange('')}
                     rightSlot={
-                        <button
-                            type="button"
-                            className="oui-date-picker-trigger"
-                            aria-label={openCalendarLabel ?? copy.common.openCalendar}
-                            disabled={disabled || readOnly}
-                            onClick={openCalendar}
-                        >
-                            <LuCalendarDays size={16} />
-                        </button>
+                        <Flex as="span" inline g={2}>
+                            {canClear ? (
+                                <button
+                                    type="button"
+                                    className="oui-text-field-clear"
+                                    aria-label={copy.common.clear}
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onClick={(event) => {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                        clearDate();
+                                        inputRef.current?.focus({ preventScroll: true });
+                                    }}
+                                >
+                                    <LuX size={14} />
+                                </button>
+                            ) : null}
+                            <button
+                                type="button"
+                                className="oui-date-picker-trigger"
+                                aria-label={openCalendarLabel ?? copy.common.openCalendar}
+                                disabled={blocked}
+                                onClick={openCalendar}
+                            >
+                                <LuCalendarDays size={16} />
+                            </button>
+                        </Flex>
                     }
                 />
             }
             className="oui-date-picker-popover"
-            onOpenAutoFocus={preventCalendarAutoFocus}
+            onOpenAutoFocus={(event) => {
+                const day = activeDayRef.current;
+                if (!day) return;
+                event.preventDefault();
+                day.focus({ preventScroll: true });
+            }}
         >
             <div className="oui-date-picker-panel">
                 <div className="oui-date-picker-head">
@@ -237,7 +277,7 @@ export function DatePicker({
                         type="button"
                         icon={<LuChevronLeft size={16} />}
                         aria-label={previousMonthLabel ?? copy.common.previous}
-                        onClick={() => setCursorMonth((current) => shiftMonth(current, -1))}
+                        onClick={() => moveMonth(-1)}
                     />
                     <strong>{formatMonthLabel(cursorMonth, actualLocale)}</strong>
                     <IconButton
@@ -246,55 +286,62 @@ export function DatePicker({
                         type="button"
                         icon={<LuChevronRight size={16} />}
                         aria-label={nextMonthLabel ?? copy.common.next}
-                        onClick={() => setCursorMonth((current) => shiftMonth(current, 1))}
+                        onClick={() => moveMonth(1)}
                     />
                 </div>
-                <div className="oui-date-picker-weekdays" role="row">
-                    {weekdays.map((weekday) => (
-                        <span key={weekday} role="columnheader">
-                            {weekday}
-                        </span>
-                    ))}
-                </div>
-                <div
-                    ref={gridRef}
+                <Flex
+                    col
+                    g="10px"
                     className="oui-date-picker-grid"
                     role="grid"
                     aria-label={formatMonthLabel(cursorMonth, actualLocale)}
                 >
-                    {monthState.weeks.flatMap((week) =>
-                        week.map((day) => (
-                            <button
-                                key={day.date}
-                                type="button"
-                                role="gridcell"
-                                className="oui-date-picker-day"
-                                data-oui-date={day.date}
-                                data-outside={day.outsideMonth ? 'true' : undefined}
-                                data-selected={day.selected ? 'true' : undefined}
-                                data-today={day.today ? 'true' : undefined}
-                                disabled={disabled || readOnly || day.disabled}
-                                aria-selected={day.selected}
-                                aria-current={day.today ? 'date' : undefined}
-                                aria-label={formatDateLabel(day.date, actualLocale)}
-                                tabIndex={day.date === focusedDate ? 0 : -1}
-                                onClick={() => selectDate(day.date)}
-                                onKeyDown={(event) =>
-                                    handleDayKeyDown(event, day.date, disabled || readOnly || day.disabled)
-                                }
-                            >
-                                {day.day}
-                            </button>
-                        )),
-                    )}
-                </div>
+                    <div className="oui-date-picker-weekdays" role="row">
+                        {weekdays.map((weekday, index) => (
+                            <span key={index} role="columnheader">{weekday}</span>
+                        ))}
+                    </div>
+                    <Flex col g={1} role="rowgroup">
+                        {monthState.weeks.map((week) => (
+                            <div key={week[0]?.date} className="oui-date-picker-week" role="row">
+                                {week.map((day) => (
+                                    <div key={day.date} role="gridcell" aria-selected={day.selected}>
+                                        <button
+                                            ref={day.date === activeDate ? activeDayRef : undefined}
+                                            type="button"
+                                            className="oui-date-picker-day"
+                                            data-oui-date={day.date}
+                                            data-outside={day.outsideMonth ? 'true' : undefined}
+                                            data-selected={day.selected ? 'true' : undefined}
+                                            data-today={day.today ? 'true' : undefined}
+                                            disabled={blocked || day.disabled}
+                                            aria-current={day.today ? 'date' : undefined}
+                                            aria-label={formatDateLabel(day.date, actualLocale)}
+                                            tabIndex={day.date === activeDate ? 0 : -1}
+                                            onFocus={() => {
+                                                setCursor((current) => current.date === day.date
+                                                    ? current
+                                                    : { ...current, date: day.date });
+                                            }}
+                                            onClick={() => selectDate(day.date)}
+                                            onKeyDown={(event) => handleDayKeyDown(event, day.date)}
+                                        >
+                                            {day.day}
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        ))}
+                    </Flex>
+                </Flex>
                 <div className="oui-date-picker-foot">
                     {footer !== undefined ? footer : <>
                     <Button
                         size={1}
                         v="ghost"
                         type="button"
-                        onClick={() => selectDate(clampDate(localTodayIsoDate(), min, max))}
+                        disabled={!canSelectToday}
+                        onClick={() => selectDate(today)}
                     >
                         {todayLabel ?? copy.dates.today}
                     </Button>
@@ -303,11 +350,8 @@ export function DatePicker({
                             size={1}
                             v="ghost"
                             type="button"
-                            disabled={!value}
-                            onClick={() => {
-                                onValueChange('');
-                                setOpen(false);
-                            }}
+                            disabled={!canClear}
+                            onClick={clearDate}
                         >
                             {copy.common.clear}
                         </Button>
@@ -319,14 +363,18 @@ export function DatePicker({
     );
 }
 
-function initialFocusDate(
+function calendarCursor(
+    open: boolean,
     value: string,
     min?: string,
     max?: string,
     disabledDate?: DatePickerDisabledDate,
-) {
+): CalendarCursor {
     const initial = clampDate(isValidCalendarDate(value) ? value : localTodayIsoDate(), min, max);
-    return findEnabledDate(initial, 1, min, max, disabledDate) ?? initial;
+    const date = findEnabledDate(initial, 1, min, max, disabledDate)
+        ?? findEnabledDate(initial, -1, min, max, disabledDate)
+        ?? initial;
+    return { open, month: monthCursorForDate(date), date };
 }
 
 function findEnabledDate(
@@ -336,17 +384,15 @@ function findEnabledDate(
     max?: string,
     disabledDate?: DatePickerDisabledDate,
 ) {
+    if (min !== undefined && max !== undefined && min > max) return null;
     let candidate = initial;
     for (let index = 0; index < 3660; index += 1) {
-        if (
-            isValidCalendarDate(candidate) &&
-            (min === undefined || candidate >= min) &&
-            (max === undefined || candidate <= max) &&
-            !disabledDate?.(candidate)
-        ) {
-            return candidate;
-        }
-        candidate = shiftDate(candidate, direction);
+        if (direction === 1 && max !== undefined && candidate > max) return null;
+        if (direction === -1 && min !== undefined && candidate < min) return null;
+        if (isDateSelectable(candidate, min, max, disabledDate)) return candidate;
+        const nextDate = shiftDate(candidate, direction);
+        if (nextDate === candidate) return null;
+        candidate = nextDate;
     }
     return null;
 }
@@ -354,8 +400,4 @@ function findEnabledDate(
 function utcWeekday(value: string) {
     const [year, month, day] = value.split('-').map(Number);
     return new Date(Date.UTC(year!, month! - 1, day!)).getUTCDay();
-}
-
-function cssAttr(value: string) {
-    return value.replace(/"/g, '\\"');
 }

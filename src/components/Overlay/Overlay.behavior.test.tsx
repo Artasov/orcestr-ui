@@ -12,9 +12,138 @@ after(restoreDom);
 
 const { AppShell } = await import('../AppShell/AppShell.js');
 const { Dialog } = await import('../Dialog/Dialog.js');
+const { Drawer } = await import('../Drawer/Drawer.js');
+const { Menu } = await import('../Menu/Menu.js');
 const { Modal } = await import('../Modal/Modal.js');
 const { SpecialModal } = await import('../SpecialModal/SpecialModal.js');
 const { OrcestrUiProvider } = await import('../../provider/OrcestrUiProvider.js');
+
+test('a modal opened after mount moves focus, isolates the background, and restores focus on close', async () => {
+    function Harness() {
+        const [open, setOpen] = useState(false);
+        return (
+            <OrcestrUiProvider>
+                <button onClick={() => setOpen(true)}>Open editor</button>
+                <Modal open={open} onOpenChange={setOpen} animationDuration={60} ariaLabel="Editor">
+                    <button>Editor control</button>
+                </Modal>
+            </OrcestrUiProvider>
+        );
+    }
+
+    render(<Harness />);
+    const trigger = screen.getByRole('button', { name: 'Open editor' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const control = await screen.findByRole('button', { name: 'Editor control' });
+    assert.equal(document.activeElement, control);
+    assert.equal(trigger.inert, true);
+    assert.equal(trigger.getAttribute('aria-hidden'), 'true');
+
+    fireEvent.keyDown(control, { key: 'Escape' });
+    assert.equal(document.activeElement, trigger);
+    assert.equal(trigger.getAttribute('aria-hidden'), null);
+    assert.equal(control.closest('[data-oui-layer-index]')?.hasAttribute('inert'), true);
+    await waitFor(() => assert.equal(control.isConnected, false));
+});
+
+test('Escape closes the active dialog above a Drawer and respects its cancellation callback', async () => {
+    const closed: string[] = [];
+    let preventClose = true;
+
+    function Harness() {
+        const [drawerOpen, setDrawerOpen] = useState(true);
+        const [dialogOpen, setDialogOpen] = useState(false);
+        return (
+            <OrcestrUiProvider>
+                <Drawer open={drawerOpen} title="Outer drawer" onOpenChange={(open) => {
+                    if (!open) closed.push('drawer');
+                    setDrawerOpen(open);
+                }}>
+                    <button onClick={() => setDialogOpen(true)}>Open nested dialog</button>
+                    <Dialog.Root open={dialogOpen} onOpenChange={(open) => {
+                        if (!open) closed.push('dialog');
+                        setDialogOpen(open);
+                    }}>
+                        <Dialog.Content onEscapeKeyDown={(event) => {
+                            if (preventClose) event.preventDefault();
+                        }}>
+                            <Dialog.Title>Inner dialog</Dialog.Title>
+                            <button>Inner control</button>
+                        </Dialog.Content>
+                    </Dialog.Root>
+                </Drawer>
+            </OrcestrUiProvider>
+        );
+    }
+
+    render(<Harness />);
+    const trigger = await screen.findByRole('button', { name: 'Open nested dialog' });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const control = await screen.findByRole('button', { name: 'Inner control' });
+    assert.equal(document.activeElement, control);
+
+    fireEvent.keyDown(control, { key: 'Escape' });
+    assert.deepEqual(closed, []);
+    preventClose = false;
+    fireEvent.keyDown(control, { key: 'Escape' });
+    assert.deepEqual(closed, ['dialog']);
+    assert.equal(document.activeElement, trigger);
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    assert.deepEqual(closed, ['dialog', 'drawer']);
+});
+
+test('two layers initially open in the body give the nested dialog focus and Escape priority', async () => {
+    const closed: string[] = [];
+
+    function Harness() {
+        const [open, setOpen] = useState(true);
+        return (
+            <OrcestrUiProvider portalContainer={null}>
+                <Drawer defaultOpen title="Drawer" showCloseButton={false} onOpenChange={() => closed.push('drawer')}>
+                    <button>Drawer control</button>
+                    <Modal open={open} ariaLabel="Nested dialog" onOpenChange={(next) => {
+                        closed.push('dialog');
+                        setOpen(next);
+                    }}>
+                        <button>Nested control</button>
+                    </Modal>
+                </Drawer>
+            </OrcestrUiProvider>
+        );
+    }
+
+    render(<Harness />);
+    const control = await screen.findByRole('button', { name: 'Nested control' });
+    assert.equal(document.activeElement, control);
+    assert.equal(screen.queryByRole('button', { name: 'Drawer control' }), null);
+    fireEvent.keyDown(control, { key: 'Escape' });
+    assert.deepEqual(closed, ['dialog']);
+    assert.equal(document.activeElement, screen.getByRole('button', { name: 'Drawer control' }));
+});
+
+for (const target of ['provider', 'body', 'custom'] as const) {
+    test(`a menu in a modal accepts keyboard focus with the ${target} portal container`, async (context) => {
+        context.mock.method(HTMLElement.prototype, 'getBoundingClientRect', () => new window.DOMRect(20, 20, 180, 65));
+        const custom = target === 'custom' ? document.body.appendChild(document.createElement('div')) : undefined;
+        context.after(() => custom?.remove());
+        const portalContainer = target === 'body' ? null : custom;
+        render(
+            <OrcestrUiProvider portalContainer={portalContainer}>
+                <Modal open onOpenChange={() => assert.fail('Escape must first close the menu')} ariaLabel="Editor">
+                    <Menu trigger={<button>Actions</button>} items={[{ key: 'rename', label: 'Rename' }]} />
+                </Modal>
+            </OrcestrUiProvider>
+        );
+        const trigger = await screen.findByRole('button', { name: 'Actions' });
+        fireEvent.click(trigger);
+        const menu = await screen.findByRole('menu');
+        assert.equal(document.activeElement, menu);
+        fireEvent.keyDown(menu, { key: 'Escape' });
+        assert.equal(document.activeElement, trigger);
+    });
+}
 
 test('empty modal receives focus and makes background inert', async () => {
     render(

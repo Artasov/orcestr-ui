@@ -3,11 +3,18 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
 import {
+    getOverlayLayer,
+    getOverlayLayerIndex,
+    getOverlayPortalContainer,
+    getTopOverlayLayer,
+    isOverlayDescendant,
     isTopOverlayFocusLayer,
     makeOverlayBackgroundInert,
     registerOverlayFocusLayer,
     useOverlayManager,
+    type OverlayManager,
 } from '../components/Overlay/OverlayProvider.js';
+import { useOverlayEscape } from './useOverlayEscape.js';
 
 const focusableSelector = [
     'a[href]',
@@ -31,17 +38,16 @@ export function useFocusTrap(
         onOpenAutoFocus,
         modal = true,
     }: {
-        onEscape?: () => void;
+        onEscape?: (event: KeyboardEvent) => void;
         onOpenAutoFocus?: (event: OpenAutoFocusEvent) => void;
         modal?: boolean;
     } = {},
 ) {
     const manager = useOverlayManager();
-    const onEscapeRef = useRef(onEscape);
     const onOpenAutoFocusRef = useRef(onOpenAutoFocus);
 
-    onEscapeRef.current = onEscape;
     onOpenAutoFocusRef.current = onOpenAutoFocus;
+    useOverlayEscape(ref, enabled && onEscape !== undefined, (event) => onEscape?.(event));
 
     useEffect(() => {
         if (!enabled) return;
@@ -50,18 +56,20 @@ export function useFocusTrap(
         const ownerDocument = root.ownerDocument;
         const previous = ownerDocument.activeElement as HTMLElement | null;
         const id = Symbol('oui-focus-layer');
-        const unregisterLayer = registerOverlayFocusLayer(manager, id);
+        const unregisterLayer = registerOverlayFocusLayer(manager, id, root);
         const restoreBackground = modal
             ? makeOverlayBackgroundInert(manager, root)
             : () => undefined;
         const previousTabIndex = root.getAttribute('tabindex');
-        let prevented = false;
-        onOpenAutoFocusRef.current?.({
-            preventDefault: () => {
-                prevented = true;
-            },
-        });
-        if (!prevented) focusFirst(root);
+        if (isTopOverlayFocusLayer(manager, id)) {
+            let prevented = false;
+            onOpenAutoFocusRef.current?.({
+                preventDefault: () => {
+                    prevented = true;
+                },
+            });
+            if (!prevented) focusFirst(root);
+        }
 
         const handleKeyDown = (event: KeyboardEvent) => {
             if (!isTopOverlayFocusLayer(manager, id) || event.defaultPrevented) return;
@@ -77,45 +85,42 @@ export function useFocusTrap(
             const activeElement = ownerDocument.activeElement;
             if (
                 event.shiftKey &&
-                (activeElement === firstNode || !isAllowedFocusTarget(root, activeElement))
+                (activeElement === firstNode || !isAllowedFocusTarget(manager, root, activeElement))
             ) {
                 event.preventDefault();
                 lastNode.focus();
             } else if (
                 !event.shiftKey &&
-                (activeElement === lastNode || !isAllowedFocusTarget(root, activeElement))
+                (activeElement === lastNode || !isAllowedFocusTarget(manager, root, activeElement))
             ) {
                 event.preventDefault();
                 firstNode.focus();
             }
         };
 
-        // Editors and document-level keyboard sensors must be able to consume
-        // Escape before the containing overlay dismisses itself.
-        const handleEscape = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape' || event.defaultPrevented || !isTopOverlayFocusLayer(manager, id)) return;
-            event.preventDefault();
-            onEscapeRef.current?.();
-        };
-
         const handleFocusIn = (event: FocusEvent) => {
             if (!isTopOverlayFocusLayer(manager, id)) return;
-            if (isAllowedFocusTarget(root, event.target)) return;
+            if (isAllowedFocusTarget(manager, root, event.target)) return;
             focusFirst(root);
         };
 
         ownerDocument.addEventListener('keydown', handleKeyDown, true);
-        ownerDocument.defaultView?.addEventListener('keydown', handleEscape);
         ownerDocument.addEventListener('focusin', handleFocusIn, true);
         return () => {
+            const wasTop = isTopOverlayFocusLayer(manager, id);
             ownerDocument.removeEventListener('keydown', handleKeyDown, true);
-            ownerDocument.defaultView?.removeEventListener('keydown', handleEscape);
             ownerDocument.removeEventListener('focusin', handleFocusIn, true);
             restoreBackground();
             unregisterLayer();
             if (previousTabIndex === null) root.removeAttribute('tabindex');
             else root.setAttribute('tabindex', previousTabIndex);
-            if (previous?.isConnected) previous.focus({ preventScroll: true });
+            if (!wasTop) return;
+            const nextLayer = getTopOverlayLayer(manager, manager.focusLayers.values(), ownerDocument);
+            if (previous?.isConnected && (!nextLayer || isAllowedFocusTarget(manager, nextLayer, previous))) {
+                previous.focus({ preventScroll: true });
+            } else if (nextLayer && !isAllowedFocusTarget(manager, nextLayer, ownerDocument.activeElement)) {
+                focusFirst(nextLayer);
+            }
         };
     }, [enabled, manager, modal, ref]);
 }
@@ -141,15 +146,17 @@ function focusRoot(root: HTMLElement) {
     root.focus({ preventScroll: true });
 }
 
-function isAllowedFocusTarget(root: HTMLElement, target: EventTarget | null) {
-    if (!(target instanceof Node)) return false;
+function isAllowedFocusTarget(manager: OverlayManager, root: HTMLElement, target: EventTarget | null) {
+    const view = root.ownerDocument.defaultView;
+    if (!view || !(target instanceof view.Node)) return false;
+    if (!(target instanceof view.HTMLElement)) return false;
+    if (target.closest('[inert], [aria-hidden="true"]')) return false;
     if (root.contains(target)) return true;
-    if (!(target instanceof HTMLElement)) return false;
 
-    const portalRoot = root.closest('.oui-overlay-root');
-    if (!portalRoot || target.closest('.oui-overlay-root') !== portalRoot) return false;
-    const rootLayer = root.closest<HTMLElement>('[data-oui-layer-index]');
-    const targetLayer = target.closest<HTMLElement>('[data-oui-layer-index]');
+    const rootLayer = getOverlayLayer(root);
+    const targetLayer = getOverlayLayer(target);
     if (!rootLayer || !targetLayer) return false;
-    return Number(targetLayer.dataset.ouiLayerIndex) > Number(rootLayer.dataset.ouiLayerIndex);
+    if (getOverlayLayerIndex(manager, targetLayer) <= getOverlayLayerIndex(manager, rootLayer)) return false;
+    return getOverlayPortalContainer(rootLayer) === getOverlayPortalContainer(targetLayer)
+        || isOverlayDescendant(manager, targetLayer.dataset.ouiLayerId, rootLayer.dataset.ouiLayerId);
 }

@@ -80,6 +80,9 @@ application's own route, tenant or product state. Prefer semantic CSS variables
 such as `--oui-pad-bg`, `--oui-text` and `--oui-primary-base` in application CSS.
 Internal component class names are not a public customisation API.
 
+Responsive system props use the stylesheet thresholds for `sm`, `md`, `lg` and
+`xl`. The corresponding `theme.breakpoints` values are read-only metadata.
+
 ## Client and server entrypoints
 
 The main `@orcestr/ui` entrypoint contains interactive client components and

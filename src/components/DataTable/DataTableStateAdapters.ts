@@ -62,8 +62,8 @@ export function clearDataTableState(
 
 export function dataTableStateToSearchParams(state: DataTablePersistedState): URLSearchParams {
     const params = new URLSearchParams();
-    if (state.visibleColumnKeys?.length) params.set('columns', state.visibleColumnKeys.join(','));
-    if (state.columnOrder?.length) params.set('column_order', state.columnOrder.join(','));
+    if (state.visibleColumnKeys?.length) params.set('columns', serializeColumnKeys(state.visibleColumnKeys));
+    if (state.columnOrder?.length) params.set('column_order', serializeColumnKeys(state.columnOrder));
     if (state.columnWidths && Object.keys(state.columnWidths).length > 0) {
         params.set('column_widths', serializeColumnWidths(state.columnWidths));
     }
@@ -82,8 +82,8 @@ export function dataTableStateToSearchParams(state: DataTablePersistedState): UR
 export function dataTableStateFromSearchParams(params: URLSearchParams): DataTablePersistedState {
     return (
         normalizeDataTableState({
-            visibleColumnKeys: splitParam(params.get('columns')),
-            columnOrder: splitParam(params.get('column_order')),
+            visibleColumnKeys: parseColumnKeys(params.get('columns')),
+            columnOrder: parseColumnKeys(params.get('column_order')),
             columnWidths: parseColumnWidthsParam(params.get('column_widths')),
             sort: parseSortParam(params.get('sort')),
             page: parsePositiveInt(params.get('page')),
@@ -241,9 +241,20 @@ function parseSortParam(value: string | null): DataTableSort[] | undefined {
     return result.length ? result : undefined;
 }
 
-function splitParam(value: string | null): string[] | undefined {
+function serializeColumnKeys(keys: readonly string[]): string {
+    return keys.map(encodeURIComponent).join(',');
+}
+
+function parseColumnKeys(value: string | null): string[] | undefined {
     if (!value) return undefined;
-    const result = value.split(',').filter(Boolean);
+    const result = value.split(',').flatMap((key) => {
+        if (!key) return [];
+        try {
+            return [decodeURIComponent(key)];
+        } catch {
+            return [];
+        }
+    });
     return result.length ? result : undefined;
 }
 

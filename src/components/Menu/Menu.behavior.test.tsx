@@ -8,7 +8,35 @@ const { cleanup, fireEvent, render, screen, waitFor } = await import('@testing-l
 const { OrcestrUiProvider } = await import('../../provider/OrcestrUiProvider.js');
 const { ActionDropdownMenu } = await import('../ActionMenu/ActionMenu.js');
 const { ContextMenu } = await import('../ContextMenu/ContextMenu.js');
-const { MenuContent } = await import('./Menu.js');
+const { Menu, MenuContent } = await import('./Menu.js');
+
+test('keyboard navigation exposes a disabled action explanation without allowing activation', async (context) => {
+    context.mock.method(HTMLElement.prototype, 'getBoundingClientRect', () => new window.DOMRect(20, 20, 180, 65));
+    const selected: string[] = [];
+    render(
+        <OrcestrUiProvider>
+            <Menu trigger={<button>Actions</button>} items={[
+                { key: 'edit', label: 'Edit', onSelect: () => selected.push('edit') },
+                { key: 'delete', label: 'Delete', disabled: true, info: 'A payment exists.', onSelect: () => selected.push('delete') },
+            ]} />
+        </OrcestrUiProvider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions' }));
+    const menu = await screen.findByRole('menu');
+    const action = screen.getByRole('menuitem', { name: 'Delete', description: 'A payment exists.' });
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    fireEvent.keyDown(menu, { key: 'ArrowDown' });
+    assert.equal(menu.getAttribute('aria-activedescendant'), action.id);
+    assert.equal((await screen.findByRole('tooltip')).textContent, 'A payment exists.');
+
+    fireEvent.keyDown(menu, { key: 'Enter' });
+    assert.deepEqual(selected, []);
+    assert.equal(document.activeElement, menu);
+    fireEvent.keyDown(menu, { key: 'ArrowUp' });
+    fireEvent.keyDown(menu, { key: 'Enter' });
+    assert.deepEqual(selected, ['edit']);
+});
 
 afterEach(cleanup);
 after(restoreDom);

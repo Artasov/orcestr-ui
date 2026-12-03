@@ -75,6 +75,9 @@ const workspaceTheme: OrcestrThemeOverrides = {
 </OrcestrUiProvider>;
 ```
 
+Адаптивные system props используют пороги `sm`, `md`, `lg` и `xl` из CSS библиотеки.
+Значения `theme.breakpoints` доступны для чтения.
+
 Храни пресеты в приложении-потребителе и выбирай их по его собственному
 маршруту, tenant или продуктовому состоянию. В CSS приложения используй
 семантические переменные, например `--oui-pad-bg`, `--oui-text` и

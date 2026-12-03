@@ -18,11 +18,12 @@ import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import type { UiSize } from '../../theme/systemProps.js';
 import { Button } from '../Button/Button.js';
 import { FloatingFieldDecoration } from '../Field/FloatingFieldDecoration.js';
+import type { SelectionFieldProps } from '../Field/selectionFieldProps.js';
 import { Popover } from '../Popover/Popover.js';
 import type { SelectItem } from '../Select/Select.js';
 import { TextField } from '../TextField/TextField.js';
 
-export type MultiSelectProps<V extends string = string> = {
+export type MultiSelectProps<V extends string = string> = SelectionFieldProps & {
     items: ReadonlyArray<SelectItem<V>>;
     value: ReadonlyArray<V>;
     onValueChange: (value: V[]) => void;
@@ -56,6 +57,13 @@ export function MultiSelect<V extends string = string>({
     emptyText,
     clearLabel,
     ariaLabel,
+    id,
+    required,
+    'aria-label': nativeLabel,
+    'aria-labelledby': labelledBy,
+    'aria-describedby': describedBy,
+    'aria-invalid': invalid,
+    'aria-required': ariaRequired,
     selectedFallbackLabel,
     size = 3,
     maxHeight = 280,
@@ -95,6 +103,15 @@ export function MultiSelect<V extends string = string>({
         value: value[0] ?? null,
     });
     const highlighted = navigation.highlightedValue as V | null;
+    const activeOptionId = open && highlighted !== null
+        ? `${listboxId}-option-${encodeURIComponent(highlighted)}`
+        : undefined;
+    const fieldAria = {
+        'aria-labelledby': labelledBy,
+        'aria-describedby': describedBy,
+        'aria-invalid': invalid,
+        'aria-required': ariaRequired ?? (required || undefined),
+    };
     const canClear = clearable && selectedItems.length > 0 && !disabled;
     const triggerLabel =
         selectedItems.length > 0
@@ -140,6 +157,7 @@ export function MultiSelect<V extends string = string>({
 
     const handleKeyDown = useCallback(
         (event: KeyboardEvent) => {
+            if (disabled || event.defaultPrevented || event.nativeEvent.isComposing) return;
             const fromSearchInput = (event.currentTarget as HTMLElement).tagName === 'INPUT';
             if (!open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
                 event.preventDefault();
@@ -147,6 +165,12 @@ export function MultiSelect<V extends string = string>({
                 return;
             }
             if (!open) return;
+            const focusedOption = event.currentTarget === optionsRef.current
+                && event.target !== event.currentTarget;
+            if (focusedOption && (event.key === 'Enter' || event.key === ' ')) return;
+            if (focusedOption && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                optionsRef.current?.focus({ preventScroll: true });
+            }
 
             switch (event.key) {
                 case 'ArrowDown':
@@ -189,12 +213,15 @@ export function MultiSelect<V extends string = string>({
                     }
             }
         },
-        [close, handleTypeahead, highlighted, navigation, open, toggle],
+        [close, disabled, handleTypeahead, highlighted, navigation, open, toggle],
     );
 
     return (
         <Popover
             open={open}
+            onOpenAutoFocus={(event) => {
+                if (!searchable) event.preventDefault();
+            }}
             onOpenChange={(next) => {
                 setOpen(next);
                 if (!next) {
@@ -225,15 +252,18 @@ export function MultiSelect<V extends string = string>({
                     testId={testId}
                 >
                     <div
+                        id={id}
+                        {...fieldAria}
                         role="combobox"
                         tabIndex={disabled ? -1 : 0}
                         aria-haspopup="listbox"
                         aria-label={
-                            ariaLabel ??
+                            ariaLabel ?? nativeLabel ??
                             reactNodeText(triggerLabel ?? placeholder ?? copy.common.selectValue)
                         }
                         aria-expanded={open}
-                        aria-controls={listboxId}
+                        aria-controls={open ? listboxId : undefined}
+                        aria-activedescendant={activeOptionId}
                         onKeyDown={handleKeyDown}
                     >
                         {floatingLabel !== undefined ? (
@@ -286,15 +316,18 @@ export function MultiSelect<V extends string = string>({
             {searchable ? (
                 <div className="oui-combobox-search-wrap">
                     <TextField
+                        {...fieldAria}
                         size={1}
                         placeholder={searchPlaceholder ?? copy.common.search}
                         value={search}
                         onChange={(event) => setSearch(event.target.value)}
                         onKeyDown={handleKeyDown}
                         role="combobox"
+                        aria-label={ariaLabel ?? nativeLabel ?? searchPlaceholder ?? copy.common.search}
                         aria-autocomplete="list"
                         aria-expanded={open}
                         aria-controls={listboxId}
+                        aria-activedescendant={activeOptionId}
                     />
                 </div>
             ) : null}
@@ -303,6 +336,7 @@ export function MultiSelect<V extends string = string>({
                 id={listboxId}
                 role="listbox"
                 aria-multiselectable="true"
+                aria-activedescendant={activeOptionId}
                 className="oui-combobox-scroll oui-combobox-options"
                 data-testid={testId ? `${testId}-listbox` : undefined}
                 style={{ maxHeight }}
@@ -318,6 +352,7 @@ export function MultiSelect<V extends string = string>({
                         return (
                             <button
                                 key={item.value}
+                                id={`${listboxId}-option-${encodeURIComponent(item.value)}`}
                                 type="button"
                                 role="option"
                                 aria-selected={selected}
@@ -326,6 +361,7 @@ export function MultiSelect<V extends string = string>({
                                 data-oui-multi-select-value={item.value}
                                 data-selected={selected ? 'true' : 'false'}
                                 data-highlighted={isHighlighted ? 'true' : 'false'}
+                                onFocus={() => navigation.setHighlightedValue(item.value)}
                                 onMouseEnter={() => {
                                     if (!item.disabled) {
                                         navigation.setHighlightedValue(item.value);

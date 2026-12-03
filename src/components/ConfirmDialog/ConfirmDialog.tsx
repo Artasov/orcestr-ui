@@ -1,10 +1,11 @@
 'use client';
 
-import { Children, type ReactNode } from 'react';
+import { Children, useId, type ReactNode } from 'react';
 import { LuX } from 'react-icons/lu';
 
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import type { Tone } from '../../theme/systemProps.js';
+import { actionItemText } from '../Action/ActionTypes.js';
 import { Button, type ButtonVariant } from '../Button/Button.js';
 import { Flex } from '../Flex/Flex.js';
 import { IconButton } from '../IconButton/IconButton.js';
@@ -17,6 +18,7 @@ export type ConfirmDialogProps = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     title?: ReactNode;
+    ariaLabel?: string;
     description?: ReactNode;
     message?: ReactNode;
     children?: ReactNode;
@@ -39,6 +41,7 @@ export function ConfirmDialog({
     open,
     onOpenChange,
     title,
+    ariaLabel,
     description,
     message,
     children,
@@ -57,8 +60,13 @@ export function ConfirmDialog({
     onCancel,
 }: ConfirmDialogProps) {
     const { copy } = useOrcestrUiLocale();
+    const titleId = useId();
+    const descriptionId = useId();
+    const messageId = useId();
     const actualCancelLabel = cancelLabel ?? copy.common.close;
     const actualConfirmLabel = confirmLabel ?? copy.common.save;
+    const accessibleName = ariaLabel ?? (title ? undefined : actionItemText(actualConfirmLabel) || copy.common.save);
+    const accessibleDescription = [description && descriptionId, message && messageId].filter(Boolean).join(' ');
     const canClose = !loading && !cancelDisabled;
     const hasHeader = Boolean(title || description);
     const hasCloseButton = hasHeader && showClose;
@@ -82,14 +90,17 @@ export function ConfirmDialog({
             maxWidth={maxWidth}
             contentClassName="oui-confirm-dialog"
             closeOnOverlayClick={closeOnOverlayClick ?? canClose}
+            ariaLabel={accessibleName}
+            ariaLabelledBy={title && ariaLabel === undefined ? titleId : undefined}
+            ariaDescribedBy={accessibleDescription || undefined}
             testId={testId}
         >
             {hasHeader ? (
                 <Modal.Header>
                     <div className="oui-modal-title-wrap">
-                        {title ? <h2 className="oui-modal-title">{title}</h2> : null}
+                        {title ? <h2 id={titleId} className="oui-modal-title">{title}</h2> : null}
                         {description ? (
-                            <p className="oui-modal-description">{description}</p>
+                            <p id={descriptionId} className="oui-modal-description">{description}</p>
                         ) : null}
                     </div>
                     {hasCloseButton ? <IconButton
@@ -103,7 +114,7 @@ export function ConfirmDialog({
             ) : null}
             {message || Children.toArray(children).length > 0 ? <Modal.Body>
                 {message ? (
-                    <Text as="p" tone="muted" lh={1.5}>
+                    <Text as="p" id={messageId} tone="muted" lh={1.5}>
                         {message}
                     </Text>
                 ) : null}

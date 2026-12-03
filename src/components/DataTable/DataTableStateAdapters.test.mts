@@ -134,3 +134,14 @@ function memoryStorage(): DataTableStateStorage {
         },
     };
 }
+
+test('data table keys with delimiters and percent escapes survive a URL roundtrip', () => {
+    const visibleColumnKeys = ['name,full', 'discount%2C', 'Название'];
+    const columnOrder = ['discount%2C', 'Название', 'name,full'];
+    const url = dataTableStateToSearchParams({ visibleColumnKeys, columnOrder }).toString();
+
+    assert.deepEqual(dataTableStateFromSearchParams(new URLSearchParams(url)), {
+        visibleColumnKeys,
+        columnOrder,
+    });
+});

@@ -1,6 +1,8 @@
 'use client';
 
 import {
+    cloneElement,
+    isValidElement,
     useCallback,
     useEffect,
     useId,
@@ -19,11 +21,13 @@ import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import type { UiSize } from '../../theme/systemProps.js';
 import { Button } from '../Button/Button.js';
 import { FloatingFieldDecoration } from '../Field/FloatingFieldDecoration.js';
+import type { SelectionFieldProps } from '../Field/selectionFieldProps.js';
 import { IconButton } from '../IconButton/IconButton.js';
 import { Popover, type PopoverProps } from '../Popover/Popover.js';
 import { Spinner } from '../Spinner/Spinner.js';
 import { TextField } from '../TextField/TextField.js';
 import { Tooltip } from '../Tooltip/Tooltip.js';
+import { validateLookupPage } from './validateLookupPage.js';
 
 export type PaginatedResult<T> = {
     items: T[];
@@ -46,7 +50,7 @@ export type PaginatedComboboxOptionAction<T> = {
     disabled?: (item: T) => boolean;
 };
 
-export type PaginatedComboboxProps<T> = {
+export type PaginatedComboboxProps<T> = SelectionFieldProps & {
     loadPage: (
         page: number,
         search: string,
@@ -91,6 +95,16 @@ export type PaginatedComboboxProps<T> = {
 };
 
 const DEFAULT_DEBOUNCE_MS = 200;
+const EMPTY_PAGES: readonly never[] = [];
+
+type LookupScope = { search: string; pageSize?: number; resetKey?: unknown };
+
+type PageState<T> = {
+    scope: LookupScope;
+    pages: Array<PaginatedResult<T>>;
+    loading: 'initial' | 'next' | null;
+    error: unknown;
+};
 
 export function PaginatedCombobox<T>({
     loadPage,
@@ -108,6 +122,13 @@ export function PaginatedCombobox<T>({
     autoFocusSearch = false,
     clearLabel,
     ariaLabel,
+    id,
+    'aria-label': nativeAriaLabel,
+    'aria-labelledby': ariaLabelledBy,
+    'aria-describedby': ariaDescribedBy,
+    'aria-invalid': ariaInvalid,
+    'aria-required': ariaRequired,
+    required,
     disabled = false,
     clearable = false,
     showChevron = true,
@@ -146,14 +167,21 @@ export function PaginatedCombobox<T>({
             : searchAction.label
         : '';
     const [debouncedSearch, setDebouncedSearch] = useState('');
-    const [pages, setPages] = useState<Array<PaginatedResult<T>>>([]);
-    const [loadingInitial, setLoadingInitial] = useState(false);
-    const [loadingNext, setLoadingNext] = useState(false);
-    const [error, setError] = useState<unknown>(null);
-    const requestIdRef = useRef(0);
+    const lookupScope = useMemo<LookupScope>(
+        () => ({ search: debouncedSearch, pageSize, resetKey }),
+        [debouncedSearch, pageSize, resetKey],
+    );
+    const [pageState, setPageState] = useState<PageState<T> | null>(null);
+    const currentPageState = pageState?.scope === lookupScope ? pageState : null;
+    const pages = currentPageState?.pages ?? EMPTY_PAGES;
+    const loadingInitial = open && (!currentPageState || currentPageState.loading === 'initial');
+    const loadingNext = currentPageState?.loading === 'next';
+    const error = currentPageState?.error;
+    const activeScopeRef = useRef<LookupScope | null>(null);
     const requestControllerRef = useRef<AbortController | null>(null);
+    const lastLoadedPageRef = useRef(0);
     const loadPageRef = useRef(loadPage);
-    loadPageRef.current = loadPage;
+    useLayoutEffect(() => { loadPageRef.current = loadPage; }, [loadPage]);
     const sentinelRef = useRef<HTMLDivElement | null>(null);
     const [scrollNode, setScrollNode] = useState<HTMLDivElement | null>(null);
     const rowHeightsRef = useRef(new Map<string, number>());
@@ -186,45 +214,40 @@ export function PaginatedCombobox<T>({
         return () => window.clearTimeout(timer);
     }, [debounceMs, searchInput]);
 
-    const items = useMemo(() => {
-        const seen = new Set<string>();
-        const result: T[] = [];
+    const { items, itemIds, indicesById } = useMemo(() => {
+        const indicesById = new Map<string, number>();
+        const items: T[] = [];
+        const itemIds: string[] = [];
         for (const page of pages) {
             for (const item of page.items) {
                 const key = String(getItemId(item));
-                if (seen.has(key)) continue;
-                seen.add(key);
-                result.push(item);
+                if (indicesById.has(key)) continue;
+                indicesById.set(key, items.length);
+                items.push(item);
+                itemIds.push(key);
             }
         }
-        return result;
+        return { items, itemIds, indicesById };
     }, [getItemId, pages]);
     const lastPage = pages.at(-1);
     const hasNextPage = Boolean(lastPage?.has_next);
     const selectedId = value === null ? null : String(getItemId(value));
     const navigationItems = useMemo(
-        () =>
-            items.map((item) => ({
-                value: String(getItemId(item)),
-                searchText: String(getItemId(item)),
-            })),
-        [getItemId, items],
+        () => itemIds.map((id) => ({ value: id, searchText: id })),
+        [itemIds],
     );
     const navigation = useListNavigation(navigationItems, { value: selectedId });
     const highlightedId = navigation.highlightedValue;
-    const highlightedItem = useMemo(
-        () =>
-            highlightedId === null
-                ? null
-                : (items.find((item) => String(getItemId(item)) === highlightedId) ?? null),
-        [getItemId, highlightedId, items],
-    );
-    const virtualModel = useMemo(() => {
-        const offsets = [0];
-        for (const item of items) {
-            const id = String(getItemId(item));
-            offsets.push(offsets.at(-1)! + (rowHeightsRef.current.get(id) ?? estimatedItemHeight));
+    const highlightedIndex = highlightedId === null ? undefined : indicesById.get(highlightedId);
+    const highlightedItem = highlightedIndex === undefined ? null : items[highlightedIndex]!;
+    const offsets = useMemo(() => {
+        const result = [0];
+        for (const id of itemIds) {
+            result.push(result.at(-1)! + (rowHeightsRef.current.get(id) ?? estimatedItemHeight));
         }
+        return result;
+    }, [estimatedItemHeight, itemIds, measurementVersion]);
+    const virtualModel = useMemo(() => {
         const enabled = items.length >= virtualizeThreshold;
         if (!enabled) {
             return {
@@ -233,22 +256,12 @@ export function PaginatedCombobox<T>({
                 end: items.length,
                 before: 0,
                 after: 0,
-                offsets,
                 items,
             };
         }
 
-        let firstVisible = 0;
-        while (firstVisible < items.length && offsets[firstVisible + 1]! < viewport.top) {
-            firstVisible += 1;
-        }
-        let lastVisible = firstVisible;
-        while (
-            lastVisible < items.length &&
-            offsets[lastVisible]! < viewport.top + viewport.height
-        ) {
-            lastVisible += 1;
-        }
+        const firstVisible = Math.max(0, firstOffsetAtOrAbove(offsets, viewport.top) - 1);
+        const lastVisible = firstOffsetAtOrAbove(offsets, viewport.top + viewport.height);
         const start = Math.max(0, firstVisible - virtualOverscan);
         const end = Math.min(items.length, lastVisible + virtualOverscan);
         const totalHeight = offsets.at(-1) ?? 0;
@@ -258,14 +271,11 @@ export function PaginatedCombobox<T>({
             end,
             before: offsets[start] ?? 0,
             after: Math.max(0, totalHeight - (offsets[end] ?? totalHeight)),
-            offsets,
             items: items.slice(start, end),
         };
     }, [
-        estimatedItemHeight,
-        getItemId,
         items,
-        measurementVersion,
+        offsets,
         viewport.height,
         viewport.top,
         virtualizeThreshold,
@@ -277,7 +287,7 @@ export function PaginatedCombobox<T>({
             previousHighlightedIdRef.current = null;
             return;
         }
-        if (!scrollNode || highlightedId === null || previousHighlightedIdRef.current === highlightedId) {
+        if (!scrollNode || highlightedId === null || highlightedIndex === undefined || previousHighlightedIdRef.current === highlightedId) {
             return;
         }
         previousHighlightedIdRef.current = highlightedId;
@@ -288,11 +298,8 @@ export function PaginatedCombobox<T>({
             node.scrollIntoView({ block: 'nearest' });
             return;
         }
-        const index = items.findIndex((item) => String(getItemId(item)) === highlightedId);
-        if (index !== -1) {
-            scrollNode.scrollTop = virtualModel.offsets[index] ?? 0;
-        }
-    }, [getItemId, highlightedId, items, open, scrollNode, virtualModel.offsets]);
+        scrollNode.scrollTop = offsets[highlightedIndex] ?? 0;
+    }, [highlightedId, highlightedIndex, offsets, open, scrollNode]);
 
     // Replacing virtual rows must not synchronously change the viewport that selected them.
     useLayoutEffect(() => {
@@ -328,92 +335,100 @@ export function PaginatedCombobox<T>({
             observer.observe(row);
         }
         return () => observer.disconnect();
-    }, [open, scrollNode, virtualModel.end, virtualModel.start]);
+    }, [items, open, scrollNode, virtualModel.end, virtualModel.start]);
+
+    useLayoutEffect(() => {
+        if (!open) return;
+        activeScopeRef.current = lookupScope;
+        lastLoadedPageRef.current = 0;
+        return () => {
+            activeScopeRef.current = null;
+            requestControllerRef.current?.abort();
+            requestControllerRef.current = null;
+        };
+    }, [lookupScope, open]);
+
+    useLayoutEffect(() => {
+        if (!scrollNode) return;
+        scrollNode.scrollTop = 0;
+        updateViewport(scrollNode);
+        previousHighlightedIdRef.current = null;
+    }, [lookupScope, scrollNode, updateViewport]);
 
     const fetchPage = useCallback(
-        async (page: number, search: string) => {
+        async (page: number) => {
+            if (activeScopeRef.current !== lookupScope) return;
+            if (page > 1 && (requestControllerRef.current || page !== lastLoadedPageRef.current + 1)) return;
             requestControllerRef.current?.abort();
             const controller = new AbortController();
             requestControllerRef.current = controller;
-            const requestId = ++requestIdRef.current;
-            if (page === 1) {
-                setLoadingInitial(true);
-                setPages([]);
-            } else {
-                setLoadingNext(true);
-            }
-            setError(null);
+            setPageState((current) => ({
+                scope: lookupScope,
+                pages: page > 1 && current?.scope === lookupScope ? current.pages : [],
+                loading: page === 1 ? 'initial' : 'next',
+                error: null,
+            }));
             try {
-                const result = await loadPageRef.current(page, search, {
+                const result = await loadPageRef.current(page, lookupScope.search, {
                     signal: controller.signal,
-                    pageSize,
+                    pageSize: lookupScope.pageSize,
                 });
-                if (requestId !== requestIdRef.current) return;
-                setPages((current) => (page === 1 ? [result] : [...current, result]));
-            } catch (nextError) {
-                if (requestId !== requestIdRef.current) return;
                 if (controller.signal.aborted) return;
-                setError(nextError);
-                if (page === 1) setPages([]);
+                validateLookupPage(page, result);
+                lastLoadedPageRef.current = page;
+                setPageState((current) => current?.scope === lookupScope ? {
+                    ...current,
+                    pages: [...current.pages, result],
+                    loading: null,
+                } : current);
+            } catch (nextError) {
+                if (controller.signal.aborted) return;
+                setPageState((current) => current?.scope === lookupScope ? {
+                    ...current,
+                    error: nextError,
+                    loading: null,
+                } : current);
             } finally {
-                if (requestId !== requestIdRef.current) return;
                 if (requestControllerRef.current === controller) {
                     requestControllerRef.current = null;
                 }
-                setLoadingInitial(false);
-                setLoadingNext(false);
             }
         },
-        [pageSize],
+        [lookupScope],
     );
-
-    useEffect(
-        () => () => {
-            requestControllerRef.current?.abort();
-            requestControllerRef.current = null;
-            requestIdRef.current += 1;
-        },
-        [],
-    );
-
-    useEffect(() => {
-        if (open) return;
-        requestControllerRef.current?.abort();
-        requestControllerRef.current = null;
-        requestIdRef.current += 1;
-        setLoadingInitial(false);
-        setLoadingNext(false);
-    }, [open]);
 
     useEffect(() => {
         if (!open) return;
-        void fetchPage(1, debouncedSearch);
-    }, [debouncedSearch, fetchPage, open, resetKey]);
+        void fetchPage(1);
+    }, [fetchPage, open]);
 
     useEffect(() => {
         if (!open || !hasNextPage || loadingNext || loadingInitial || error) return;
+        const nextPage = (lastPage?.page ?? 0) + 1;
+        if (items.length === 0) {
+            void fetchPage(nextPage);
+            return;
+        }
         const sentinel = sentinelRef.current;
         if (!scrollNode || !sentinel) return;
         const observer = new IntersectionObserver(
             (entries) => {
                 if (!entries[0]?.isIntersecting) return;
-                const nextPage = (lastPage?.page ?? pages.length) + 1;
-                void fetchPage(nextPage, debouncedSearch);
+                void fetchPage(nextPage);
             },
             { root: scrollNode, threshold: 0.1 },
         );
         observer.observe(sentinel);
         return () => observer.disconnect();
     }, [
-        debouncedSearch,
         error,
         fetchPage,
         hasNextPage,
+        items.length,
         lastPage?.page,
         loadingInitial,
         loadingNext,
         open,
-        pages.length,
         scrollNode,
     ]);
 
@@ -442,6 +457,15 @@ export function PaginatedCombobox<T>({
 
     const handleKeyDown = useCallback(
         (event: KeyboardEvent) => {
+            if (event.defaultPrevented || disabled) return;
+            const target = event.target;
+            const ElementConstructor = event.currentTarget.ownerDocument.defaultView?.Element;
+            if (ElementConstructor && target instanceof ElementConstructor) {
+                const button = target.closest('button');
+                if (button && event.currentTarget !== button) {
+                    if (button.getAttribute('role') !== 'option' || event.key === 'Enter' || event.key === ' ') return;
+                }
+            }
             if (!open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
                 event.preventDefault();
                 setOpen(true);
@@ -478,12 +502,29 @@ export function PaginatedCombobox<T>({
                     break;
             }
         },
-        [close, handleSelect, highlightedItem, navigation, open],
+        [close, disabled, handleSelect, highlightedItem, navigation, open],
     );
 
     const triggerLabel = value ? renderSelectedLabel(value) : null;
+    const fieldAria = {
+        'aria-label': ariaLabel ?? nativeAriaLabel,
+        'aria-labelledby': ariaLabelledBy,
+        'aria-describedby': ariaDescribedBy,
+        'aria-invalid': ariaInvalid,
+        'aria-required': ariaRequired ?? required,
+    };
+    const activeOptionId = open && highlightedId !== null && highlightedIndex !== undefined &&
+        highlightedIndex >= virtualModel.start && highlightedIndex < virtualModel.end
+        ? `${listboxId}-option-${domId(highlightedId)}`
+        : undefined;
+    const customTrigger = isValidElement<SelectionFieldProps>(trigger)
+        ? cloneElement(trigger, {
+            ...Object.fromEntries(Object.entries(fieldAria).filter(([, value]) => value !== undefined)),
+            ...(id === undefined ? {} : { id }),
+        })
+        : trigger;
     const canClear = clearable && value !== null && !disabled;
-    const isInitialLoading = loadingInitial && items.length === 0;
+    const isLoadingOptions = items.length === 0 && (loadingInitial || (hasNextPage && !error));
     const handleOpenChange = useCallback(
         (next: boolean) => {
             setOpen(next);
@@ -497,7 +538,7 @@ export function PaginatedCombobox<T>({
             open={open}
             onOpenChange={handleOpenChange}
             trigger={
-                trigger ?? (
+                customTrigger ?? (
                     <Button
                         asChild
                         v="surface"
@@ -520,19 +561,17 @@ export function PaginatedCombobox<T>({
                         data-focused={floatingLabel !== undefined && open ? 'true' : undefined}
                     >
                         <div
+                            {...fieldAria}
+                            id={id}
                             role="combobox"
                             tabIndex={disabled ? -1 : 0}
                             aria-haspopup="listbox"
                             aria-label={
-                                ariaLabel ?? reactNodeText(triggerLabel ?? actualPlaceholder)
+                                fieldAria['aria-label'] ?? reactNodeText(triggerLabel ?? actualPlaceholder)
                             }
                             aria-expanded={open}
                             aria-controls={listboxId}
-                            aria-activedescendant={
-                                highlightedId === null
-                                    ? undefined
-                                    : `${listboxId}-option-${domId(highlightedId)}`
-                            }
+                            aria-activedescendant={activeOptionId}
                             onKeyDown={handleKeyDown}
                         >
                             {floatingLabel !== undefined ? (
@@ -589,6 +628,7 @@ export function PaginatedCombobox<T>({
         >
             <div className="oui-combobox-search-wrap oui-paginated-combobox-search-wrap">
                 <TextField
+                    {...fieldAria}
                     ref={setSearchInputRef}
                     size={1}
                     placeholder={actualSearchPlaceholder}
@@ -599,11 +639,7 @@ export function PaginatedCombobox<T>({
                     aria-autocomplete="list"
                     aria-expanded={open}
                     aria-controls={listboxId}
-                    aria-activedescendant={
-                        highlightedId === null
-                            ? undefined
-                            : `${listboxId}-option-${domId(highlightedId)}`
-                    }
+                    aria-activedescendant={activeOptionId}
                 />
                 {searchAction ? (
                     <Tooltip content={actualSearchActionLabel}>
@@ -632,7 +668,7 @@ export function PaginatedCombobox<T>({
                 onKeyDown={handleKeyDown}
                 onScroll={(event) => updateViewport(event.currentTarget)}
             >
-                {isInitialLoading ? (
+                {isLoadingOptions ? (
                     <div className="oui-combobox-state">
                         <Spinner />
                         <span className="oui-visually-hidden">{actualLoadingText}</span>
@@ -645,12 +681,9 @@ export function PaginatedCombobox<T>({
                             <div aria-hidden="true" style={{ height: virtualModel.before }} />
                         ) : null}
                         {virtualModel.items.map((item, renderedIndex) => {
-                            const id = getItemId(item);
-                            const itemId = String(id);
                             const itemIndex = virtualModel.start + renderedIndex;
-                            const selected =
-                                isItemSelected?.(item) ??
-                                (value !== null && String(getItemId(value)) === itemId);
+                            const itemId = itemIds[itemIndex]!;
+                            const selected = isItemSelected?.(item) ?? selectedId === itemId;
                             const highlighted = highlightedId === itemId;
                             return (
                                 <div
@@ -669,6 +702,7 @@ export function PaginatedCombobox<T>({
                                         aria-posinset={itemIndex + 1}
                                         aria-setsize={items.length}
                                         className="oui-combobox-option-main"
+                                        onFocus={() => navigation.setHighlightedValue(itemId)}
                                         onClick={() => handleSelect(item)}
                                     >
                                         {renderOption(item)}
@@ -719,7 +753,7 @@ export function PaginatedCombobox<T>({
                         <Button
                             size={1}
                             v="surface"
-                            onClick={() => void fetchPage((lastPage?.page ?? 0) + 1, debouncedSearch)}
+                            onClick={() => void fetchPage((lastPage?.page ?? 0) + 1)}
                         >
                             {actualRetryLabel}
                         </Button>
@@ -728,6 +762,17 @@ export function PaginatedCombobox<T>({
             </div>
         </Popover>
     );
+}
+
+function firstOffsetAtOrAbove(offsets: readonly number[], position: number) {
+    let left = 0;
+    let right = offsets.length;
+    while (left < right) {
+        const middle = Math.floor((left + right) / 2);
+        if (offsets[middle]! < position) left = middle + 1;
+        else right = middle;
+    }
+    return left;
 }
 
 function cssAttr(value: string): string {

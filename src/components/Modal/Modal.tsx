@@ -13,15 +13,17 @@ import {
 } from 'react';
 
 import { useFocusTrap, type OpenAutoFocusEvent } from '../../hooks/useFocusTrap.js';
+import { useOverlayModalRef } from '../../hooks/useOverlayModal.js';
 import { useReducedMotion } from '../../hooks/useReducedMotion.js';
 import { usePresence } from '../../hooks/usePresence.js';
 import { OrcestrThemeContext } from '../../theme/useTheme.js';
 import type { ModalAnimation } from '../../theme/themeTypes.js';
 import { cn } from '../../utils/cn.js';
 import {
+    OverlayLayerParent,
     overlayLayerZIndex,
     useOverlayContext,
-    useOverlayLayerIndex,
+    useOverlayLayer,
 } from '../Overlay/OverlayProvider.js';
 import { Portal } from '../Portal/Portal.js';
 
@@ -46,6 +48,7 @@ export type ModalProps = {
     contentStyle?: CSSProperties;
     onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
     onOpenAutoFocus?: (event: OpenAutoFocusEvent) => void;
+    onEscapeKeyDown?: (event: KeyboardEvent) => void;
     closeOnOverlayClick?: boolean;
     ariaLabel?: string;
     ariaLabelledBy?: string;
@@ -80,6 +83,7 @@ function ModalRoot({
     contentStyle,
     onKeyDown,
     onOpenAutoFocus,
+    onEscapeKeyDown,
     closeOnOverlayClick = true,
     ariaLabel,
     ariaLabelledBy,
@@ -103,14 +107,19 @@ function ModalRoot({
     const actualAnimationMs = reducedMotion ? 0 : durationMs(actualAnimationDuration, 380);
     const actualAnimationEase = themeContext?.theme.motion.ease ?? 'cubic-bezier(0.22, 1, 0.36, 1)';
     const { present, state } = usePresence(open, actualAnimationMs);
-    const layerIndex = useOverlayLayerIndex(present);
+    const { id: layerId, index: layerIndex } = useOverlayLayer(present);
     const zIndex = overlayLayerZIndex(overlayContext.zIndex, 'modal', layerIndex);
     const overlayBlurValue = cssLength(actualOverlayBlur) ?? '10px';
     const overlayBackdropFilter = `blur(${overlayBlurValue})`;
     const overlayBackground = modalOverlayBackground(actualOverlayColor, actualOverlayOpacity);
 
-    useFocusTrap(contentRef, open && overlayContext.portalReady, {
-        onEscape: () => onOpenChange(false),
+    const active = open && present && overlayContext.portalReady;
+    const mountContent = useOverlayModalRef(contentRef, active);
+    useFocusTrap(contentRef, active, {
+        onEscape: (event) => {
+            onEscapeKeyDown?.(event);
+            if (!event.defaultPrevented) onOpenChange(false);
+        },
         onOpenAutoFocus,
     });
 
@@ -177,8 +186,11 @@ function ModalRoot({
                     } as CSSProperties
                 }
                 data-state={state}
+                data-oui-layer-id={layerId}
                 data-oui-layer-index={layerIndex}
                 data-testid={testId}
+                inert={!open}
+                aria-hidden={!open || undefined}
                 onPointerDown={(event) => {
                     if (event.target === event.currentTarget) {
                         if (closeOnOverlayClick) onOpenChange(false);
@@ -186,7 +198,7 @@ function ModalRoot({
                 }}
             >
                 <div
-                    ref={contentRef}
+                    ref={mountContent}
                     role="dialog"
                     aria-modal="true"
                     aria-label={ariaLabel}
@@ -212,7 +224,9 @@ function ModalRoot({
                     onKeyDown={onKeyDown}
                 >
                     <ModalContext.Provider value={{ onOpenChange }}>
-                        {children}
+                        <OverlayLayerParent.Provider value={layerId}>
+                            {children}
+                        </OverlayLayerParent.Provider>
                     </ModalContext.Provider>
                 </div>
             </div>

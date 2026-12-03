@@ -28,12 +28,15 @@ export function DateRangePicker({
     readOnly?: boolean;
     testId?: string;
 }) {
+    const startMax = value.to && (!max || value.to < max) ? value.to : max;
+    const endMin = value.from && (!min || value.from > min) ? value.from : min;
+
     return (
         <Flex g={2} testId={testId}>
             <DatePicker
                 value={value.from}
                 min={min}
-                max={value.to || max}
+                max={startMax}
                 disabledDate={disabledDate}
                 placeholder={fromPlaceholder}
                 clearable={clearable}
@@ -44,7 +47,7 @@ export function DateRangePicker({
             />
             <DatePicker
                 value={value.to}
-                min={value.from || min}
+                min={endMin}
                 max={max}
                 disabledDate={disabledDate}
                 placeholder={toPlaceholder}
