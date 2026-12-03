@@ -8,7 +8,9 @@ const { OrcestrUiProvider } = await import('../../provider/OrcestrUiProvider.js'
 const { Popover } = await import('./Popover.js');
 const { Select } = await import('../Select/Select.js');
 
-afterEach(cleanup);
+afterEach(async () => {
+    await act(async () => cleanup());
+});
 after(restoreDom);
 
 test('opening a popover runs autofocus with mounted content and restores the trigger on Escape', async (context) => {
@@ -117,6 +119,5 @@ test('viewport popover clears a clipped table, flips and shrinks without changin
         assert.equal(popup().style.visibility, 'hidden');
     } finally {
         Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight });
-        view.unmount();
     }
 });
