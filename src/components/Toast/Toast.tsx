@@ -10,10 +10,13 @@ import {
     useState,
     type CSSProperties,
     type ReactNode,
+    type RefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import { LuCircleAlert, LuCircleCheck, LuCircleX, LuInfo, LuX } from 'react-icons/lu';
 
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
+import { useActiveOverlayModal } from '../../hooks/useOverlayModal.js';
 import { Button } from '../Button/Button.js';
 import { IconButton } from '../IconButton/IconButton.js';
 import { useOverlayContext } from '../Overlay/OverlayProvider.js';
@@ -73,6 +76,15 @@ const DEFAULT_TOAST_DURATION = 4200;
 const MAX_VISIBLE_TOASTS = 4;
 const TOAST_EXIT_FALLBACK_MS = 5000;
 const DEFAULT_TOAST_POSITION: ToastPosition = 'bottom-right';
+const announcementStyle: CSSProperties = {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    margin: -1,
+    overflow: 'hidden',
+    clipPath: 'inset(50%)',
+    whiteSpace: 'nowrap',
+};
 const toastPositions: ToastPosition[] = [
     'top-left',
     'top-center',
@@ -113,6 +125,8 @@ export function ToastProvider({
     testId?: string;
 }) {
     const overlay = useOverlayContext();
+    const ownerDocument = overlay.portalContainer?.ownerDocument ?? (typeof document === 'undefined' ? null : document);
+    const modal = useActiveOverlayModal(ownerDocument);
     const [items, setItems] = useState<ToastItem[]>([]);
     const itemsRef = useRef<ToastItem[]>([]);
     const nextId = useRef(1);
@@ -121,11 +135,9 @@ export function ToastProvider({
     const timers = useRef(new Map<number, ToastTimer>());
 
     const setToastItems = useCallback((update: (current: ToastItem[]) => ToastItem[]) => {
-        setItems((current) => {
-            const next = update(current);
-            itemsRef.current = next;
-            return next;
-        });
+        const next = update(itemsRef.current);
+        itemsRef.current = next;
+        setItems(next);
     }, []);
 
     const clearTimer = useCallback((id: number) => {
@@ -278,7 +290,7 @@ export function ToastProvider({
     return (
         <ToastContext.Provider value={value}>
             {children}
-            <Portal>
+            {items.length ? <Portal>
                 {toastPositions.map((position) => {
                     const positionItems = items.filter((item) => item.position === position);
                     if (positionItems.length === 0) return null;
@@ -286,16 +298,20 @@ export function ToastProvider({
                         <div
                             key={position}
                             className="oui-toast-stack"
+                            data-oui-toast-stack=""
                             data-position={position}
                             data-testid={testId ? `${testId}-${position}` : undefined}
-                            aria-live="polite"
+                            aria-live={modal ? undefined : 'polite'}
                             aria-relevant="additions text"
+                            aria-hidden={modal ? true : undefined}
+                            inert={modal !== null}
                             style={{ zIndex: overlay.zIndex.toast }}
                         >
                             {positionItems.map((item) => (
                                 <ToastCard
                                     key={item.id}
                                     item={item}
+                                    modal={modal}
                                     onDismiss={dismiss}
                                     onPause={pauseDismiss}
                                     onResume={resumeDismiss}
@@ -306,7 +322,7 @@ export function ToastProvider({
                         </div>
                     );
                 })}
-            </Portal>
+            </Portal> : null}
         </ToastContext.Provider>
     );
 }
@@ -321,6 +337,7 @@ export function useToast() {
 
 function ToastCard({
     item,
+    modal,
     onDismiss,
     onPause,
     onResume,
@@ -328,6 +345,7 @@ function ToastCard({
     testId,
 }: {
     item: ToastItem;
+    modal: HTMLElement | null;
     onDismiss: (id: number) => void;
     onPause: (id: number) => void;
     onResume: (id: number) => void;
@@ -335,13 +353,16 @@ function ToastCard({
     testId?: string;
 }) {
     const { copy } = useOrcestrUiLocale();
+    const contentRef = useRef<HTMLDivElement | null>(null);
+    const role = item.tone === 'danger' ? 'alert' : 'status';
+    const interactive = modal === null && item.state === 'open';
     const duration = toastDuration(item);
     const hasProgress = item.duration !== null && duration > 0;
     const icon = item.icon === false ? null : (item.icon ?? toastIcon(item.tone));
     const style = {
         ...(item.progressColor ? { '--oui-toast-progress-color': item.progressColor } : null),
     } as CSSProperties;
-    return (
+    return <>
         <div
             className="oui-toast-viewport oui-toast-frame"
             data-position={item.position}
@@ -358,13 +379,13 @@ function ToastCard({
                 data-tone={item.tone}
                 data-state={item.state}
                 data-position={item.position}
-                data-clickable={item.dismissible === false ? undefined : 'true'}
+                data-clickable={!interactive || item.dismissible === false ? undefined : 'true'}
                 data-testid={testId}
-                role={item.tone === 'danger' ? 'alert' : 'status'}
+                role={role}
                 onMouseEnter={() => onPause(item.id)}
                 onMouseLeave={() => onResume(item.id)}
                 onClick={() => {
-                    if (item.dismissible !== false) onDismiss(item.id);
+                    if (interactive && item.dismissible !== false) onDismiss(item.id);
                 }}
             >
                 <div className="oui-toast-content">
@@ -373,7 +394,7 @@ function ToastCard({
                             {icon}
                         </span>
                     ) : null}
-                    <div className="oui-toast-main">
+                    <div ref={contentRef} className="oui-toast-main">
                         <div className="oui-toast-title">{item.title}</div>
                         {item.message ? (
                             <div className="oui-toast-message">{item.message}</div>
@@ -387,9 +408,10 @@ function ToastCard({
                         v="ghost"
                         icon={<LuX size={14} />}
                         aria-label={copy.common.dismissNotification}
+                        disabled={!interactive}
                         onClick={(event) => {
                             event.stopPropagation();
-                            onDismiss(item.id);
+                            if (interactive) onDismiss(item.id);
                         }}
                     />
                 ) : null}
@@ -399,8 +421,10 @@ function ToastCard({
                         size={1}
                         v="surface"
                         tone={item.tone}
+                        disabled={!interactive}
                         onClick={(event) => {
                             event.stopPropagation();
+                            if (!interactive) return;
                             item.action?.onClick();
                             if (item.action?.closeOnClick !== false) {
                                 onDismiss(item.id);
@@ -419,7 +443,30 @@ function ToastCard({
                 ) : null}
             </div>
         </div>
-    );
+        {modal && item.state === 'open' ? (
+            <ToastModalAnnouncement target={modal} contentRef={contentRef} role={role} />
+        ) : null}
+    </>;
+}
+
+function ToastModalAnnouncement({ target, contentRef, role }: {
+    target: HTMLElement;
+    contentRef: RefObject<HTMLElement | null>;
+    role: 'alert' | 'status';
+}) {
+    const [text, setText] = useState('');
+
+    useEffect(() => {
+        const content = contentRef.current;
+        if (!content) return;
+        const announce = () => setText(Array.from(content.children, (child) => child.textContent).join(' '));
+        announce();
+        const observer = new MutationObserver(announce);
+        observer.observe(content, { characterData: true, childList: true, subtree: true });
+        return () => observer.disconnect();
+    }, [contentRef]);
+
+    return createPortal(<div role={role} style={announcementStyle}>{text}</div>, target);
 }
 
 function toastDuration(item: ToastItem) {

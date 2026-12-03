@@ -73,6 +73,7 @@ export function CommandPalette({
     const [query, setQuery] = useState('');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [confirmItem, setConfirmItem] = useState<CommandPaletteItem | null>(null);
+    const searchRef = useRef<HTMLInputElement | null>(null);
     const optionsRef = useRef<HTMLDivElement | null>(null);
     const normalizedQuery = query.trim().toLowerCase();
     const filtered = useMemo(
@@ -215,6 +216,11 @@ export function CommandPalette({
                     if (next) onOpenChange(true);
                     else close();
                 }}
+                onOpenAutoFocus={(event) => {
+                    if (!searchRef.current) return;
+                    event.preventDefault();
+                    searchRef.current.focus({ preventScroll: true });
+                }}
                 maxWidth={520}
                 testId={testId}
             >
@@ -237,7 +243,7 @@ export function CommandPalette({
                         onKeyDown={handleKeyDown}
                     >
                         <TextField
-                            autoFocus
+                            ref={searchRef}
                             className="oui-command-palette-search"
                             leftSlot={<LuSearch size={16} />}
                             placeholder={actualPlaceholder}

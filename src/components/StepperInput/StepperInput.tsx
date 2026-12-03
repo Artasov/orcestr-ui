@@ -43,14 +43,15 @@ export function StepperInput(props: StepperInputProps) {
     const formatter = useMemo(() => new Intl.NumberFormat(locale, { useGrouping: false, maximumFractionDigits: 20 }), [locale]);
     const format = (next: number | null) => next === null ? '' : formatter.format(next);
     const [draft, setDraft] = useState(() => format(value));
-    const editingRef = useRef(false);
+    const dirtyRef = useRef(false);
 
     useEffect(() => {
-        if (!editingRef.current) setDraft(value === null ? '' : formatter.format(value));
+        if (!dirtyRef.current) setDraft(value === null ? '' : formatter.format(value));
     }, [formatter, value]);
 
     const commit = (next: number | null) => {
         if (disabled || readOnly) return;
+        dirtyRef.current = false;
         if (next === null) {
             if (props.allowEmpty) {
                 setDraft('');
@@ -64,13 +65,19 @@ export function StepperInput(props: StepperInputProps) {
         if (clamped !== value) props.onChange(clamped);
     };
     const commitDraft = () => {
+        if (!dirtyRef.current) return;
+        dirtyRef.current = false;
+        if (disabled || readOnly) {
+            setDraft(format(value));
+            return;
+        }
         if (draft.trim() === '') {commit(null); return;}
         const parsed = draftNumber(draft);
         if (parsed === null) setDraft(format(value));
         else commit(parsed);
     };
-    const current = editingRef.current && allowEmpty && draft.trim() === '' ? null
-        : (editingRef.current ? draftNumber(draft) : null) ?? value;
+    const current = dirtyRef.current && allowEmpty && draft.trim() === '' ? null
+        : (dirtyRef.current ? draftNumber(draft) : null) ?? value;
     const move = (direction: -1 | 1, modifiers: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
         const increment = effectiveStep(modifiers, step, shiftStep, ctrlShiftStep);
         if (!Number.isFinite(increment) || increment <= 0) return;
@@ -108,15 +115,22 @@ export function StepperInput(props: StepperInputProps) {
             onChange={event => {
                 if (blocked) return;
                 const next = event.target.value;
-                if (/^[+-]?(?:\d+)?(?:[.,]\d*)?$/.test(next.trim())) setDraft(next);
+                if (/^[+-]?(?:\d+)?(?:[.,]\d*)?$/.test(next.trim())) {
+                    dirtyRef.current = true;
+                    setDraft(next);
+                }
             }}
-            onFocus={event => {editingRef.current = true; onFocus?.(event);}}
-            onBlur={event => {editingRef.current = false; commitDraft(); onBlur?.(event);}}
+            onFocus={onFocus}
+            onBlur={event => {commitDraft(); onBlur?.(event);}}
             onKeyDown={event => {
                 onKeyDown?.(event);
                 if (event.defaultPrevented || blocked) return;
                 if (event.key === 'Enter') {event.preventDefault(); commitDraft();}
-                else if (event.key === 'Escape') {event.preventDefault(); setDraft(format(value));}
+                else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    dirtyRef.current = false;
+                    setDraft(format(value));
+                }
                 else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
                     event.preventDefault(); move(event.key === 'ArrowUp' ? 1 : -1, event);
                 }

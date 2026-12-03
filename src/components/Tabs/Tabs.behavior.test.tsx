@@ -261,3 +261,54 @@ for (const variant of ['items', 'compound'] as const) {
         assert.equal(hover.dataset.visible, undefined);
     });
 }
+
+test('compound tabs skip disabled triggers and navigate in current DOM order', async () => {
+    const tabList = (values: string[]) => (
+        <Tabs.Root defaultValue="a">
+            <Tabs.List>
+                {values.map((value) => (
+                    <Tabs.Trigger key={value} value={value} disabled={value === 'b'}>
+                        {value}
+                    </Tabs.Trigger>
+                ))}
+            </Tabs.List>
+        </Tabs.Root>
+    );
+
+    const view = render(tabList(['a', 'b', 'c', 'd']));
+    const user = userEvent.setup();
+    await user.tab();
+    assert.equal(document.activeElement?.textContent, 'a');
+    await user.keyboard('{ArrowRight}');
+    assert.equal(document.activeElement?.textContent, 'c');
+    assert.equal(screen.getByRole('tab', { name: 'c' }).getAttribute('aria-selected'), 'true');
+    assert.equal(screen.getByRole('tab', { name: 'b' }).tabIndex, -1);
+
+    view.rerender(tabList(['c', 'b', 'a', 'd']));
+    await user.keyboard('{ArrowRight}');
+    assert.equal(document.activeElement?.textContent, 'a');
+    await user.keyboard('{End}');
+    assert.equal(document.activeElement?.textContent, 'd');
+});
+
+test('compound tabs retain an enabled tab stop when the selected trigger is disabled', async () => {
+    const tabList = (disabled: boolean) => (
+        <Tabs.Root value="a">
+            <Tabs.List>
+                <Tabs.Trigger value="a" disabled={disabled}>a</Tabs.Trigger>
+                <Tabs.Trigger value="b">b</Tabs.Trigger>
+            </Tabs.List>
+        </Tabs.Root>
+    );
+
+    const view = render(tabList(false));
+    const first = screen.getByRole('tab', { name: 'a' });
+    const second = screen.getByRole('tab', { name: 'b' });
+    assert.equal(first.tabIndex, 0);
+
+    view.rerender(tabList(true));
+    await userEvent.setup().tab();
+    assert.equal(first.tabIndex, -1);
+    assert.equal(second.tabIndex, 0);
+    assert.equal(document.activeElement?.textContent, 'b');
+});

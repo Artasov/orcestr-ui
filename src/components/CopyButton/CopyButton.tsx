@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { LuCheck, LuCopy } from 'react-icons/lu';
 
 import { cn } from '../../utils/cn.js';
@@ -121,32 +121,38 @@ function useCopyAction({
 }) {
     const toast = useToast();
     const timerRef = useRef<number | null>(null);
+    const mounted = useRef<symbol | null>(null);
     const [pending, setPending] = useState(false);
     const [copied, setCopied] = useState(false);
 
-    useEffect(
-        () => () => {
+    useLayoutEffect(() => {
+        mounted.current = Symbol();
+        return () => {
+            mounted.current = null;
             if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-        },
-        [],
-    );
+        };
+    }, []);
 
     async function copy(event: MouseEvent<HTMLButtonElement>) {
         event.stopPropagation();
+        const lifetime = mounted.current;
         setPending(true);
         try {
             await writeClipboardText(text);
-            setCopied(true);
-            onCopied?.();
-            if (successMessage) toast.success(successMessage);
-            if (timerRef.current !== null) window.clearTimeout(timerRef.current);
-            timerRef.current = window.setTimeout(() => setCopied(false), resetMs);
         } catch (error) {
-            onCopyError?.(error);
-            if (errorMessage) toast.error(errorMessage);
-        } finally {
+            if (mounted.current !== lifetime) return;
             setPending(false);
+            onCopyError?.(error);
+            if (mounted.current === lifetime && errorMessage) toast.error(errorMessage);
+            return;
         }
+        if (mounted.current !== lifetime) return;
+        setPending(false);
+        setCopied(true);
+        if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+        timerRef.current = window.setTimeout(() => setCopied(false), resetMs);
+        onCopied?.();
+        if (mounted.current === lifetime && successMessage) toast.success(successMessage);
     }
 
     return { copied, pending, copy };
@@ -165,8 +171,10 @@ async function writeClipboardText(text: string) {
     field.style.top = '-9999px';
     field.style.left = '-9999px';
     document.body.append(field);
-    field.select();
-    const copied = document.execCommand('copy');
-    field.remove();
-    if (!copied) throw new Error('Clipboard copy failed');
+    try {
+        field.select();
+        if (!document.execCommand('copy')) throw new Error('Clipboard copy failed');
+    } finally {
+        field.remove();
+    }
 }

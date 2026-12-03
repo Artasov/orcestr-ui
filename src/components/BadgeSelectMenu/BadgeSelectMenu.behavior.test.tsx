@@ -43,6 +43,29 @@ test('a disabled badge selector remains readable and cannot open or change selec
     assert.equal(document.querySelector('[role="listbox"]'), null); assert.equal(changed, false);
 });
 
+for (const lock of ['disabled', 'loading'] as const) {
+    test(`an open badge selector stays closed after lifting ${lock}`, async () => {
+        function renderBadge(locked: boolean) {
+            return <OrcestrUiProvider><BadgeSelectMenu
+                value="normal" items={[{ value: 'normal', label: 'Normal' }]}
+                onValueChange={() => {}} {...{ [lock]: locked }}
+            /></OrcestrUiProvider>;
+        }
+
+        const view = render(renderBadge(false));
+        await act(async () => { fireEvent.click(view.getByRole('button', { name: 'Normal' })); });
+        await waitFor(() => assert.ok(document.querySelector('[role="listbox"]')));
+        view.rerender(renderBadge(true));
+        assert.equal(document.querySelector('[role="listbox"]'), null);
+        view.rerender(renderBadge(false));
+        const unlockedBadge = view.getByRole('button', { name: 'Normal' });
+        assert.equal(unlockedBadge.getAttribute('aria-expanded'), 'false');
+        assert.equal(document.querySelector('[role="listbox"]'), null);
+        await act(async () => { fireEvent.click(unlockedBadge); });
+        await waitFor(() => assert.ok(document.querySelector('[role="listbox"]')));
+    });
+}
+
 for (const succeeds of [true, false]) test(`loading replaces the icon in its fixed slot, preserves the label and leaves a disabled neighbour idle (${succeeds ? 'resolve' : 'reject'})`, async () => {
     let finish: () => void = () => {};
     const changes: string[] = [];

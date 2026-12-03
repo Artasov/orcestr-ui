@@ -608,10 +608,7 @@
 
 .oui-switch[data-checked="true"] .oui-switch-thumb
     transform: translateX(16px)
-
-:root[data-oui-theme="light"] .oui-switch[data-checked="true"] .oui-switch-thumb,
-.oui-root[data-oui-theme="light"] .oui-switch[data-checked="true"] .oui-switch-thumb
-    background: #ffffff
+    background: var(--oui-switch-checked-thumb, var(--oui-text))
 
 .oui-checkbox[data-disabled="true"],
 .oui-switch[data-disabled="true"]

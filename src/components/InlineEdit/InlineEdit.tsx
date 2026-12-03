@@ -145,7 +145,7 @@ export const InlineEditField = forwardRef<HTMLDivElement, InlineEditFieldProps>(
                     ref={labelRef}
                     type="button"
                     className="oui-inline-edit-label"
-                    disabled={!onOpen || disabled}
+                    disabled={!editable || !onOpen || disabled}
                     onClick={onOpen}
                 >
                     {label}
@@ -249,6 +249,7 @@ export const InlineEditMultiField = forwardRef<HTMLDivElement, InlineEditMultiFi
         }, [flash, reducedMotion]);
 
         const showActions = editable && (!disabled || busy);
+        const openEditor = editable && !disabled ? onOpen : undefined;
 
         return (
             <div
@@ -257,19 +258,26 @@ export const InlineEditMultiField = forwardRef<HTMLDivElement, InlineEditMultiFi
                 data-col={col ? 'true' : undefined}
                 data-busy={busy ? 'true' : undefined}
                 data-disabled={disabled ? 'true' : undefined}
-                data-clickable={onOpen && !disabled ? 'true' : undefined}
+                data-clickable={openEditor ? 'true' : undefined}
                 data-testid={testId}
-                role={onOpen && !disabled ? 'button' : undefined}
-                tabIndex={onOpen && !disabled ? 0 : undefined}
+                role={openEditor ? 'button' : undefined}
+                tabIndex={openEditor ? 0 : undefined}
                 style={{ ...systemStyle, ...style }}
-                onClick={() => {
-                    if (!disabled) onOpen?.();
+                onClick={(event) => {
+                    if (!openEditor || event.defaultPrevented) return;
+                    const target = event.target;
+                    const ElementConstructor = event.currentTarget.ownerDocument.defaultView?.Element;
+                    if (!ElementConstructor || !(target instanceof ElementConstructor) || !event.currentTarget.contains(target)) return;
+                    const control = target.closest(
+                        'button, a[href], input, select, textarea, [contenteditable], [role="button"], [tabindex]',
+                    );
+                    if (!control || control === event.currentTarget) openEditor();
                 }}
                 onKeyDown={(event) => {
-                    if (disabled || !onOpen) return;
+                    if (!openEditor || event.defaultPrevented || event.target !== event.currentTarget) return;
                     if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
-                        onOpen();
+                        openEditor();
                     }
                 }}
                 {...restProps}

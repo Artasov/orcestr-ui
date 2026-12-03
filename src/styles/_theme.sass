@@ -1,4 +1,5 @@
 @use 'tones'
+@use 'breakpoints'
 
 :root[data-oui-theme="light"],
 .oui-root
@@ -77,10 +78,10 @@
     --oui-space-xxl: 32px
     --oui-space-section: 18px
     --oui-space-page: 28px
-    --oui-breakpoint-compact: 560px
-    --oui-breakpoint-tablet: 720px
-    --oui-breakpoint-desktop: 1024px
-    --oui-breakpoint-wide: 1440px
+    --oui-breakpoint-compact: #{breakpoints.$compact}
+    --oui-breakpoint-tablet: #{breakpoints.$tablet}
+    --oui-breakpoint-desktop: #{breakpoints.$desktop}
+    --oui-breakpoint-wide: #{breakpoints.$wide}
     --oui-state-hover-opacity: .065
     --oui-state-active-opacity: .1
     --oui-state-disabled-opacity: .56
@@ -88,6 +89,10 @@
     --oui-state-selected-opacity: .15
     --oui-state-focus-ring-width: 3px
     --oui-shadow-soft: rgb(0 0 0 / 12%)
+    --oui-card-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 2px 8px rgb(0 0 0 / 5%)
+    --oui-card-hover-shadow: 0 1px 2px color-mix(in srgb, var(--oui-primary-base) 8%, transparent), 0 4px 12px color-mix(in srgb, var(--oui-primary-base) 14%, transparent)
+    --oui-switch-checked-thumb: #ffffff
+    --oui-toast-shadow-fallback: 0 10px 24px rgb(15 23 42 / 12%)
     color: var(--oui-text)
     color-scheme: light
     background: var(--oui-bg)
@@ -161,6 +166,10 @@
     --oui-shadow-overlay: 0 24px 70px rgb(0 0 0 / 48%)
     --oui-ring: 0 0 0 3px #0075ff57
     --oui-shadow-soft: rgb(0 0 0 / 48%)
+    --oui-card-shadow: none
+    --oui-card-hover-shadow: none
+    --oui-switch-checked-thumb: var(--oui-text)
+    --oui-toast-shadow-fallback: 0 10px 26px rgb(0 0 0 / 18%)
     color-scheme: dark
 
 .oui-root *,

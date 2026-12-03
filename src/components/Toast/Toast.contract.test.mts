@@ -21,7 +21,7 @@ test('Toast dismisses from the card and keeps close button optional', () => {
         /background\?: string|blur\?:|shadow\?: string|effectiveBlur|cssLength|className=["\']oui-toast-backdrop["\']/,
     );
     assert.match(source, /event\.animationName === 'ouiToastOut'/);
-    assert.match(source, /data-clickable=\{item\.dismissible === false \? undefined : 'true'\}/);
+    assert.match(source, /data-clickable=\{!interactive \|\| item\.dismissible === false \? undefined : 'true'\}/);
     assert.match(source, /onMouseEnter=\{\(\) => onPause\(item\.id\)\}/);
     assert.match(source, /onMouseLeave=\{\(\) => onResume\(item\.id\)\}/);
     assert.match(

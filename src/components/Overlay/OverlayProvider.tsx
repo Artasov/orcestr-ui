@@ -4,6 +4,8 @@ import {
     createContext,
     useContext,
     useEffect,
+    useId,
+    useLayoutEffect,
     useMemo,
     useRef,
     useState,
@@ -16,6 +18,7 @@ export type OverlayZIndex = Record<OverlayLayerKind, number>;
 
 type OverlayContextValue = {
     portalContainer: HTMLElement | null;
+    defaultPortalContainer: HTMLElement | null;
     portalReady: boolean;
     portalToBody: boolean;
     zIndex: OverlayZIndex;
@@ -58,20 +61,25 @@ type InertState = {
 };
 
 export type OverlayManager = {
-    layers: symbol[];
+    layers: string[];
+    layerParents: Map<string, string | null>;
     layerListeners: Set<() => void>;
-    focusLayers: symbol[];
+    focusLayers: Map<symbol, HTMLElement>;
+    escapeLayers: Set<HTMLElement>;
     scrollLocks: Map<Document, ScrollLockState>;
     inertElements: Map<HTMLElement, InertState>;
 };
 
 const OverlayContext = createContext<OverlayContextValue | null>(null);
+export const OverlayLayerParent = createContext<string | null>(null);
 
 function createOverlayManager(): OverlayManager {
     return {
         layers: [],
+        layerParents: new Map(),
         layerListeners: new Set(),
-        focusLayers: [],
+        focusLayers: new Map(),
+        escapeLayers: new Set(),
         scrollLocks: new Map(),
         inertElements: new Map(),
     };
@@ -89,6 +97,7 @@ export function OverlayProvider({ children, container, zIndex, testId }: Overlay
     const value = useMemo(
         () => ({
             portalContainer: container === undefined ? fallbackContainer : container,
+            defaultPortalContainer: container === undefined ? fallbackContainer : null,
             portalReady: container !== undefined || fallbackContainer !== null,
             portalToBody: container === null,
             zIndex: resolvedZIndex,
@@ -125,9 +134,10 @@ export function useOverlayManager() {
     return useOverlayContext().manager;
 }
 
-export function useOverlayLayerIndex(active: boolean) {
+export function useOverlayLayer(active: boolean) {
     const { manager } = useOverlayContext();
-    const [id] = useState(() => Symbol('oui-layer'));
+    const id = useId();
+    const parent = useContext(OverlayLayerParent);
     const [index, setIndex] = useState(0);
     const currentIndex = manager.layers.indexOf(id);
     const optimisticIndex = active
@@ -136,9 +146,12 @@ export function useOverlayLayerIndex(active: boolean) {
             : currentIndex
         : index;
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!active) return;
-        manager.layers.push(id);
+        manager.layerParents.set(id, parent);
+        // Child layout effects can run first when opening nested portals in the same commit.
+        const firstChild = manager.layers.findIndex((layer) => isOverlayDescendant(manager, layer, id));
+        manager.layers.splice(firstChild === -1 ? manager.layers.length : firstChild, 0, id);
         emitLayerChange(manager);
         const update = () => {
             setIndex(Math.max(0, manager.layers.indexOf(id)));
@@ -148,12 +161,23 @@ export function useOverlayLayerIndex(active: boolean) {
         return () => {
             const currentIndex = manager.layers.indexOf(id);
             if (currentIndex !== -1) manager.layers.splice(currentIndex, 1);
+            manager.layerParents.delete(id);
             manager.layerListeners.delete(update);
             emitLayerChange(manager);
         };
-    }, [active, id, manager]);
+    }, [active, id, manager, parent]);
 
-    return optimisticIndex;
+    return { id, index: optimisticIndex };
+}
+
+export function isOverlayDescendant(manager: OverlayManager, id: string | undefined, ancestor: string | undefined) {
+    if (!id || !ancestor) return false;
+    let parent = manager.layerParents.get(id);
+    while (parent) {
+        if (parent === ancestor) return true;
+        parent = manager.layerParents.get(parent);
+    }
+    return false;
 }
 
 export function overlayLayerZIndex(
@@ -248,44 +272,89 @@ function isIOS(ownerDocument: Document) {
     );
 }
 
-export function registerOverlayFocusLayer(manager: OverlayManager, id: symbol) {
-    manager.focusLayers.push(id);
+export function registerOverlayFocusLayer(manager: OverlayManager, id: symbol, root: HTMLElement) {
+    manager.focusLayers.set(id, root);
     return () => {
-        const index = manager.focusLayers.lastIndexOf(id);
-        if (index !== -1) manager.focusLayers.splice(index, 1);
+        manager.focusLayers.delete(id);
     };
 }
 
 export function isTopOverlayFocusLayer(manager: OverlayManager, id: symbol) {
-    return manager.focusLayers.at(-1) === id;
+    const layer = manager.focusLayers.get(id);
+    return layer && getTopOverlayLayer(manager, manager.focusLayers.values(), layer.ownerDocument) === layer;
+}
+
+export function getOverlayLayer(element: HTMLElement) {
+    return element.closest<HTMLElement>('[data-oui-layer-index]');
+}
+
+function getOverlayPortalBranch(layer: HTMLElement) {
+    const parent = layer.parentElement;
+    return parent?.hasAttribute('data-oui-portal-theme') ? parent : layer;
+}
+
+export function getOverlayPortalContainer(layer: HTMLElement) {
+    return getOverlayPortalBranch(layer).parentElement;
+}
+
+export function getOverlayLayerIndex(manager: OverlayManager, layer: HTMLElement | null) {
+    const id = layer?.dataset.ouiLayerId;
+    return id ? manager.layers.indexOf(id) : -1;
+}
+
+export function getTopOverlayLayer(manager: OverlayManager, layers: Iterable<HTMLElement>, ownerDocument: Document) {
+    let topLayer: HTMLElement | null = null;
+    let topIndex = -Infinity;
+    for (const candidate of layers) {
+        if (candidate.ownerDocument !== ownerDocument) continue;
+        const index = getOverlayLayerIndex(manager, getOverlayLayer(candidate));
+        if (index < topIndex) continue;
+        topLayer = candidate;
+        topIndex = index;
+    }
+    return topLayer;
 }
 
 export function makeOverlayBackgroundInert(manager: OverlayManager, root: HTMLElement) {
-    const elements = backgroundElements(root);
+    const elements = backgroundElements(manager, root);
     for (const element of elements) addInert(manager, element);
     return () => {
         for (const element of elements) removeInert(manager, element);
     };
 }
 
-function backgroundElements(root: HTMLElement) {
+function portalBranchContents(branch: HTMLElement) {
+    if (!branch.hasAttribute('data-oui-portal-theme')) return [branch];
+    return Array.from(branch.children).filter((child): child is HTMLElement => child instanceof HTMLElement);
+}
+
+function isToastBranch(elements: HTMLElement[]) {
+    return elements.length > 0 && elements.every((element) => element.hasAttribute('data-oui-toast-stack'));
+}
+
+function backgroundElements(manager: OverlayManager, root: HTMLElement) {
     const elements = new Set<HTMLElement>();
-    const portalRoot = root.closest<HTMLElement>('.oui-overlay-root');
-    const rootLayer = root.closest<HTMLElement>('[data-oui-layer-index]');
+    const rootLayer = getOverlayLayer(root);
+    const layerBranch = rootLayer && getOverlayPortalBranch(rootLayer);
+    const portalRoot = layerBranch?.parentElement;
 
     if (portalRoot && rootLayer) {
-        const rootIndex = Number(rootLayer.dataset.ouiLayerIndex ?? -1);
+        const rootIndex = getOverlayLayerIndex(manager, rootLayer);
         for (const child of portalRoot.children) {
-            if (!(child instanceof HTMLElement) || child === rootLayer) continue;
-            const childIndex = Number(child.dataset.ouiLayerIndex ?? Number.POSITIVE_INFINITY);
-            if (childIndex < rootIndex) elements.add(child);
+            if (!(child instanceof HTMLElement) || child === layerBranch) continue;
+            const childLayers = portalBranchContents(child);
+            if (!isToastBranch(childLayers) && childLayers.every((layer) => getOverlayLayerIndex(manager, layer) < rootIndex)) {
+                elements.add(child);
+            }
         }
     }
 
     let branch: HTMLElement | null = portalRoot ?? rootLayer ?? root;
-    while (branch.parentElement) {
+    while (branch !== root.ownerDocument.body && branch.parentElement) {
         for (const sibling of branch.parentElement.children) {
-            if (sibling instanceof HTMLElement && sibling !== branch) elements.add(sibling);
+            if (sibling instanceof HTMLElement && sibling !== branch && !isToastBranch(portalBranchContents(sibling))) {
+                elements.add(sibling);
+            }
         }
         if (branch.parentElement === root.ownerDocument.body) break;
         branch = branch.parentElement;

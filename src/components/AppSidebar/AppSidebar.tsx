@@ -63,6 +63,7 @@ export const AppSidebar = forwardRef<HTMLElement, AppSidebarProps>(function AppS
     ref,
 ) {
     const contentRef = useRef<HTMLDivElement | null>(null);
+    const groupsRef = useRef<HTMLDivElement | null>(null);
     const indicatorRef = useRef<HTMLDivElement | null>(null);
     const indicatorPlacedRef = useRef(false);
     const activeKey = appSidebarActiveKey(groups);
@@ -137,12 +138,16 @@ export const AppSidebar = forwardRef<HTMLElement, AppSidebarProps>(function AppS
             const activeItem = root.querySelector<HTMLElement>('[data-sidebar-active="true"]');
             if (activeItem) resizeObserver.observe(activeItem);
         }
+        const groups = groupsRef.current;
+        const groupsObserver = new MutationObserver(scheduleUpdate);
+        if (groups) groupsObserver.observe(groups, { childList: true, subtree: true });
         window.addEventListener('resize', scheduleUpdate);
 
         return () => {
             cancelAnimationFrame(frame);
             cancelAnimationFrame(nextFrame);
             resizeObserver?.disconnect();
+            groupsObserver.disconnect();
             window.removeEventListener('resize', scheduleUpdate);
         };
     }, [activeKey, updateActiveIndicator]);
@@ -161,7 +166,7 @@ export const AppSidebar = forwardRef<HTMLElement, AppSidebarProps>(function AppS
             <ScrollArea type="auto" scrollbars="vertical" className="oui-app-sidebar-scroll">
                 <div ref={contentRef} className="oui-app-sidebar-content">
                     <div ref={indicatorRef} className="oui-app-sidebar-indicator" />
-                    <div className="oui-app-sidebar-groups">
+                    <div ref={groupsRef} className="oui-app-sidebar-groups">
                         {groups.map((group, index) => (
                             <div className="oui-app-sidebar-group" key={group.key}>
                                 {index > 0 ? (

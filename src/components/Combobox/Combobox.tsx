@@ -6,6 +6,7 @@ import { LuChevronsUpDown, LuX } from 'react-icons/lu';
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import { Button } from '../Button/Button.js';
 import { FloatingFieldDecoration } from '../Field/FloatingFieldDecoration.js';
+import type { SelectionFieldProps } from '../Field/selectionFieldProps.js';
 import { Listbox, type ListboxItem } from '../Listbox/Listbox.js';
 import { Popover } from '../Popover/Popover.js';
 import { TextField } from '../TextField/TextField.js';
@@ -20,6 +21,13 @@ export function Combobox({
     emptyText,
     clearLabel,
     ariaLabel,
+    id,
+    required,
+    'aria-label': nativeLabel,
+    'aria-labelledby': labelledBy,
+    'aria-describedby': describedBy,
+    'aria-invalid': invalid,
+    'aria-required': ariaRequired,
     disabled = false,
     clearable = true,
     showChevron = true,
@@ -44,7 +52,7 @@ export function Combobox({
     floatingLabel?: ReactNode;
     floatingColor?: string;
     size?: import('../../theme/systemProps.js').UiSize;
-}) {
+} & SelectionFieldProps) {
     const { copy } = useOrcestrUiLocale();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -54,14 +62,27 @@ export function Combobox({
         () => items.filter((item) => item.label.toLowerCase().includes(query.toLowerCase())),
         [items, query],
     );
+    const fieldAria = {
+        'aria-labelledby': labelledBy,
+        'aria-describedby': describedBy,
+        'aria-invalid': invalid,
+        'aria-required': ariaRequired ?? (required || undefined),
+    };
+
+    const changeOpen = (next: boolean) => {
+        setOpen(next);
+        if (!next) setQuery('');
+    };
+    const selectOption = (next: string) => {
+        if (disabled) return;
+        onValueChange(next);
+        changeOpen(false);
+    };
 
     return (
         <Popover
             open={open}
-            onOpenChange={(next) => {
-                setOpen(next);
-                if (!next) setQuery('');
-            }}
+            onOpenChange={changeOpen}
             trigger={
                 <Button
                     asChild
@@ -86,11 +107,13 @@ export function Combobox({
                     testId={testId}
                 >
                     <div
+                        id={id}
+                        {...fieldAria}
                         role="combobox"
                         tabIndex={disabled ? -1 : 0}
                         aria-haspopup="listbox"
                         aria-label={
-                            ariaLabel ??
+                            ariaLabel ?? nativeLabel ??
                             reactNodeText(
                                 selected?.label ??
                                     selectedFallbackLabel ??
@@ -99,7 +122,18 @@ export function Combobox({
                             )
                         }
                         aria-expanded={open}
-                        aria-controls={listboxId}
+                        aria-controls={open && filtered.length > 0 ? listboxId : undefined}
+                        onKeyDown={(event) => {
+                            if (disabled || event.defaultPrevented) return;
+                            if (event.key === 'Enter' || event.key === ' ') {
+                                event.preventDefault();
+                                changeOpen(!open);
+                            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                                event.preventDefault();
+                                if (open) event.currentTarget.ownerDocument.getElementById(listboxId)?.focus();
+                                else changeOpen(true);
+                            }
+                        }}
                     >
                         {floatingLabel !== undefined ? (
                             <FloatingFieldDecoration label={floatingLabel} color={floatingColor} />
@@ -119,7 +153,7 @@ export function Combobox({
                             </span>
                         </span>
                         <span className="oui-combobox-trigger-actions">
-                            {clearable && selected ? (
+                            {clearable && selected && !disabled ? (
                                 <button
                                     type="button"
                                     aria-label={clearLabel ?? copy.common.clear}
@@ -152,12 +186,30 @@ export function Combobox({
         >
             <div className="oui-combobox-search-wrap">
                 <TextField
+                    {...fieldAria}
                     autoFocus
                     size={1}
+                    disabled={disabled}
+                    aria-label={ariaLabel ?? nativeLabel ?? searchPlaceholder ?? copy.common.search}
                     value={query}
                     testId={testId ? `${testId}-search` : undefined}
                     placeholder={searchPlaceholder ?? copy.common.search}
                     onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                        if (event.nativeEvent.isComposing || disabled) return;
+                        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                            const listbox = event.currentTarget.ownerDocument.getElementById(listboxId);
+                            if (!listbox) return;
+                            event.preventDefault();
+                            listbox.focus();
+                        } else if (event.key === 'Enter') {
+                            const item = filtered.find((item) => !item.disabled && item.value === value)
+                                ?? filtered.find((item) => !item.disabled);
+                            if (!item) return;
+                            event.preventDefault();
+                            selectOption(item.value);
+                        }
+                    }}
                 />
             </div>
             {filtered.length === 0 ? (
@@ -169,11 +221,7 @@ export function Combobox({
                     items={filtered}
                     value={value}
                     testId={testId ? `${testId}-listbox` : undefined}
-                    onValueChange={(next) => {
-                        onValueChange(next);
-                        setOpen(false);
-                        setQuery('');
-                    }}
+                    onValueChange={selectOption}
                 />
             )}
         </Popover>

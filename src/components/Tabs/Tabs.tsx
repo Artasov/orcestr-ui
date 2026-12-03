@@ -132,9 +132,9 @@ type TabsActiveContextValue = {
 };
 
 type TabsNavigationContextValue = {
-    registerTrigger: (value: string, element: HTMLElement | null) => void;
+    registerTrigger: (value: string, element: HTMLButtonElement | null) => void;
     moveFocus: (value: string, target: 1 | -1 | 'first' | 'last') => string | null;
-    isFirst: (value: string) => boolean;
+    tabStopValue: string | undefined;
     triggerId: (value: string) => string;
     panelId: (value: string) => string;
     version: number;
@@ -179,11 +179,13 @@ function Root({ value, defaultValue, onValueChange, children, className, ...prop
         },
     });
     const [hoveredValue, setHoveredValue] = useState<string | null>(null);
-    const triggersRef = useRef<Map<string, HTMLElement>>(new Map());
+    const rootRef = useRef<HTMLDivElement>(null);
+    const triggersRef = useRef<Map<string, HTMLButtonElement>>(new Map());
     const [triggersVersion, setTriggersVersion] = useState(0);
+    const [tabStopValue, setTabStopValue] = useState(currentValue);
     const rootId = useId();
 
-    const registerTrigger = useCallback((nextValue: string, element: HTMLElement | null) => {
+    const registerTrigger = useCallback((nextValue: string, element: HTMLButtonElement | null) => {
         const triggers = triggersRef.current;
         if (element) {
             if (triggers.get(nextValue) === element) return;
@@ -196,7 +198,7 @@ function Root({ value, defaultValue, onValueChange, children, className, ...prop
     }, []);
 
     const moveFocus = useCallback((current: string, target: 1 | -1 | 'first' | 'last') => {
-        const triggers = [...triggersRef.current.entries()];
+        const triggers = enabledTriggersInOrder(triggersRef.current);
         if (triggers.length === 0) return null;
         const currentIndex = triggers.findIndex(([triggerValue]) => triggerValue === current);
         let nextIndex: number;
@@ -212,10 +214,32 @@ function Root({ value, defaultValue, onValueChange, children, className, ...prop
         element.focus();
         return nextValue;
     }, []);
-    const isFirst = useCallback(
-        (candidate: string) => triggersRef.current.keys().next().value === candidate,
-        [],
-    );
+    const updateTabStop = useCallback(() => {
+        const triggers = triggersRef.current;
+        const selected = currentValue === undefined ? undefined : triggers.get(currentValue);
+        const next = selected && isAvailableTab(selected)
+            ? currentValue
+            : enabledTriggersInOrder(triggers)[0]?.[0];
+        setTabStopValue(next);
+    }, [currentValue]);
+
+    useLayoutEffect(() => {
+        updateTabStop();
+    }, [triggersVersion, updateTabStop]);
+
+    useEffect(() => {
+        const root = rootRef.current;
+        if (!root) return;
+        const observer = new MutationObserver(updateTabStop);
+        observer.observe(root, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ['disabled', 'aria-disabled', 'hidden'],
+        });
+        return () => observer.disconnect();
+    }, [updateTabStop]);
+
     const triggerId = useCallback(
         (tabValue: string) => `${rootId}-tab-${domId(tabValue)}`,
         [rootId],
@@ -236,12 +260,12 @@ function Root({ value, defaultValue, onValueChange, children, className, ...prop
         () => ({
             registerTrigger,
             moveFocus,
-            isFirst,
+            tabStopValue,
             triggerId,
             panelId,
             version: triggersVersion,
         }),
-        [isFirst, moveFocus, panelId, registerTrigger, triggerId, triggersVersion],
+        [moveFocus, panelId, registerTrigger, tabStopValue, triggerId, triggersVersion],
     );
 
     return (
@@ -250,6 +274,7 @@ function Root({ value, defaultValue, onValueChange, children, className, ...prop
                 <TabsSetHoveredValueContext.Provider value={setHoveredValue}>
                     <TabsHoveredValueContext.Provider value={hoveredValue}>
                         <div
+                            ref={rootRef}
                             className={cn('oui-tabs-compound', className)}
                             data-tabs-root
                             data-value={currentValue}
@@ -529,7 +554,7 @@ function Trigger({
             id={navigation.triggerId(value)}
             aria-controls={navigation.panelId(value)}
             aria-selected={isActive}
-            tabIndex={isActive || (activeValue === undefined && navigation.isFirst(value)) ? 0 : -1}
+            tabIndex={!props.disabled && navigation.tabStopValue === value ? 0 : -1}
             className={cn('oui-tabs-trigger', className)}
             data-active={isActive ? 'true' : undefined}
             data-size={size}
@@ -554,7 +579,7 @@ function Trigger({
             }}
             onClick={(event) => {
                 onClick?.(event);
-                if (event.defaultPrevented) return;
+                if (event.defaultPrevented || !isAvailableTab(event.currentTarget)) return;
                 if (!isActive) setActiveValue(value);
             }}
             {...props}
@@ -655,6 +680,18 @@ export const Tabs = Object.assign(ItemTabs, {
     Trigger,
     Content,
 });
+
+function isAvailableTab(trigger: HTMLButtonElement) {
+    return !trigger.disabled && !trigger.hidden && trigger.getAttribute('aria-disabled') !== 'true';
+}
+
+function enabledTriggersInOrder(triggers: ReadonlyMap<string, HTMLButtonElement>) {
+    return Array.from(triggers)
+        .filter(([, trigger]) => isAvailableTab(trigger))
+        .sort(([, first], [, second]) =>
+            first.compareDocumentPosition(second) & first.DOCUMENT_POSITION_FOLLOWING ? -1 : 1,
+        );
+}
 
 function domId(value: string) {
     return encodeURIComponent(value).replace(/%/g, '_');

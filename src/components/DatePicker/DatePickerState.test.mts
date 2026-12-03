@@ -4,6 +4,8 @@ import test from 'node:test';
 import {
     calendarMonthState,
     clampDate,
+    formatDateLabel,
+    formatMonthLabel,
     isValidCalendarDate,
     localTodayIsoDate,
     monthCursorForDate,
@@ -58,6 +60,21 @@ test('weekday labels start from Monday', () => {
         weekdayLabels('en').map((label) => label.toLowerCase()),
         ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
     );
+});
+
+test('date, month and weekday labels preserve calendar values in different time zones', (t) => {
+    const previousTimeZone = process.env.TZ;
+    t.after(() => {
+        if (previousTimeZone === undefined) delete process.env.TZ;
+        else process.env.TZ = previousTimeZone;
+    });
+
+    for (const timeZone of ['America/New_York', 'Asia/Tbilisi']) {
+        process.env.TZ = timeZone;
+        assert.equal(formatDateLabel('2026-06-29', 'en-US'), 'Jun 29, 2026');
+        assert.equal(formatMonthLabel('2026-07', 'en-US'), 'July 2026');
+        assert.equal(weekdayLabels('en-US')[0], 'Mon');
+    }
 });
 
 test('calendar date parsing rejects impossible dates', () => {

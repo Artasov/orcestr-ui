@@ -58,12 +58,12 @@ export type OrcestrTheme = {
         section: string;
         page: string;
     };
-    breakpoints: {
+    breakpoints: Readonly<{
         compact: string;
         tablet: string;
         desktop: string;
         wide: string;
-    };
+    }>;
     shadows: {
         sm: string;
         md: string;
@@ -176,7 +176,6 @@ export type OrcestrThemeOverrides = Partial<
     colors?: PartialColorOverrides;
     radius?: Partial<OrcestrTheme['radius']>;
     spacing?: Partial<OrcestrTheme['spacing']>;
-    breakpoints?: Partial<OrcestrTheme['breakpoints']>;
     shadows?: Partial<OrcestrTheme['shadows']>;
     text?: Partial<OrcestrTheme['text']>;
     status?: PartialStatusOverrides;
@@ -215,6 +214,7 @@ export type OrcestrThemeContextValue = {
     mode: OrcestrThemeMode;
     theme: OrcestrTheme;
     cssVariables: CSSProperties;
+    scopeId?: string;
     setMode: (mode: OrcestrThemeMode) => void;
     toggleMode: () => void;
 };

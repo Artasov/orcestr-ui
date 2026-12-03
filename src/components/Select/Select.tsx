@@ -95,6 +95,9 @@ export function Select<V extends string = string>({
         [items, value],
     );
     const highlighted = navigation.highlightedValue as V | null;
+    const activeOptionId = open && highlighted !== null
+        ? `${listboxId}-option-${encodeURIComponent(highlighted)}`
+        : undefined;
 
     useEffect(() => {
         if (!open || highlighted === null) return;
@@ -131,12 +134,19 @@ export function Select<V extends string = string>({
 
     const handleKeyDown = useCallback(
         (event: KeyboardEvent) => {
+            if (disabled || event.defaultPrevented) return;
             if (!open && ['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
                 event.preventDefault();
                 openList();
                 return;
             }
             if (!open) return;
+            const focusedOption = event.currentTarget === optionsRef.current
+                && event.target !== event.currentTarget;
+            if (focusedOption && (event.key === 'Enter' || event.key === ' ')) return;
+            if (focusedOption && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                optionsRef.current?.focus({ preventScroll: true });
+            }
 
             switch (event.key) {
                 case 'ArrowDown':
@@ -170,7 +180,7 @@ export function Select<V extends string = string>({
                     }
             }
         },
-        [close, commit, handleTypeahead, highlighted, navigation, open, openList],
+        [close, commit, disabled, handleTypeahead, highlighted, navigation, open, openList],
     );
 
     const hasSelectedValue = value !== null;
@@ -181,6 +191,7 @@ export function Select<V extends string = string>({
     return (
         <Popover
             open={open}
+            onOpenAutoFocus={(event) => event.preventDefault()}
             onOpenChange={(next) => {
                 setOpen(next);
                 if (!next) navigation.reset();
@@ -208,7 +219,6 @@ export function Select<V extends string = string>({
                     testId={testId}
                     style={{ ...systemStyle, ...style }}
                     {...restProps}
-                    {...restProps}
                 >
                     <div
                         role="combobox"
@@ -216,7 +226,8 @@ export function Select<V extends string = string>({
                         aria-haspopup="listbox"
                         aria-label={ariaLabel ?? reactNodeText(triggerLabel ?? actualPlaceholder)}
                         aria-expanded={open}
-                        aria-controls={listboxId}
+                        aria-controls={open ? listboxId : undefined}
+                        aria-activedescendant={activeOptionId}
                         onKeyDown={handleKeyDown}
                     >
                         {floatingLabel !== undefined ? (
@@ -271,6 +282,7 @@ export function Select<V extends string = string>({
                 ref={optionsRef}
                 role="listbox"
                 id={listboxId}
+                aria-activedescendant={activeOptionId}
                 tabIndex={-1}
                 className="oui-combobox-scroll oui-combobox-options"
                 data-testid={testId ? `${testId}-listbox` : undefined}
@@ -286,6 +298,7 @@ export function Select<V extends string = string>({
                         return (
                             <button
                                 key={item.value}
+                                id={`${listboxId}-option-${encodeURIComponent(item.value)}`}
                                 type="button"
                                 role="option"
                                 aria-selected={isSelected}
@@ -294,6 +307,7 @@ export function Select<V extends string = string>({
                                 data-oui-select-value={item.value}
                                 data-selected={isSelected ? 'true' : 'false'}
                                 data-highlighted={isHighlighted ? 'true' : 'false'}
+                                onFocus={() => navigation.setHighlightedValue(item.value)}
                                 onMouseEnter={() => {
                                     if (!item.disabled) {
                                         navigation.setHighlightedValue(item.value);

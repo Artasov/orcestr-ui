@@ -2,6 +2,7 @@
 
 import {
     forwardRef,
+    useCallback,
     useId,
     useRef,
     useState,
@@ -13,6 +14,7 @@ import {
 import { LuX } from 'react-icons/lu';
 
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
+import { useNativeFormReset } from '../../hooks/useNativeFormReset.js';
 import { FloatingFieldDecoration } from '../Field/FloatingFieldDecoration.js';
 import { cn } from '../../utils/cn.js';
 import { composeRefs } from '../../utils/composeRefs.js';
@@ -56,6 +58,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         onFocus,
         onBlur,
         disabled,
+        readOnly,
         id,
         children: _children,
         dangerouslySetInnerHTML: _dangerouslySetInnerHTML,
@@ -74,7 +77,9 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
     const actualValue = value ?? internalValue;
     const [focused, setFocused] = useState(false);
     const filled = String(actualValue ?? '').length > 0;
-    const canClear = clearable && !disabled && String(actualValue ?? '').length > 0;
+    const canClear = clearable && !disabled && !readOnly && String(actualValue ?? '').length > 0;
+    const handleReset = useCallback((input: HTMLInputElement) => setInternalValue(input.value), []);
+    useNativeFormReset(localRef, value === undefined, props.form, handleReset);
 
     const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
         if (value === undefined) setInternalValue(event.target.value);
@@ -110,7 +115,8 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
                 id={inputId}
                 className="oui-text-field-input"
                 data-testid={testId}
-                value={actualValue}
+                value={value}
+                defaultValue={value === undefined ? defaultValue : undefined}
                 onChange={handleChange}
                 onFocus={(event: FocusEvent<HTMLInputElement>) => {
                     setFocused(true);
@@ -121,6 +127,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
                     onBlur?.(event);
                 }}
                 disabled={disabled}
+                readOnly={readOnly}
                 aria-invalid={invalid || undefined}
                 {...restProps}
             />
@@ -133,7 +140,10 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
                     onClick={(event) => {
                         event.preventDefault();
                         event.stopPropagation();
-                        if (value === undefined) setInternalValue('');
+                        if (value === undefined && localRef.current) {
+                            localRef.current.value = '';
+                            setInternalValue('');
+                        }
                         localRef.current?.focus();
                         onClear?.();
                     }}

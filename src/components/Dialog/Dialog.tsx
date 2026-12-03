@@ -57,7 +57,6 @@ type DialogContentProps = Omit<
     style?: CSSProperties;
     onKeyDown?: KeyboardEventHandler<HTMLDivElement>;
     onOpenAutoFocus?: (event: { preventDefault: () => void }) => void;
-    onEscapeKeyDown?: (event: { preventDefault: () => void }) => void;
 };
 
 function DialogContent({ children, className, style, ...props }: DialogContentProps) {

@@ -13,15 +13,18 @@ import { LuX } from 'react-icons/lu';
 
 import { useDisclosure } from '../../hooks/useDisclosure.js';
 import { useFocusTrap } from '../../hooks/useFocusTrap.js';
+import { useOverlayEscape } from '../../hooks/useOverlayEscape.js';
+import { useOverlayModalRef } from '../../hooks/useOverlayModal.js';
 import { usePresence } from '../../hooks/usePresence.js';
 import { useOrcestrUiLocale } from '../../locale/LocaleProvider.js';
 import { OrcestrThemeContext } from '../../theme/useTheme.js';
 import { cn } from '../../utils/cn.js';
 import { IconButton } from '../IconButton/IconButton.js';
 import {
+    OverlayLayerParent,
     overlayLayerZIndex,
     useOverlayContext,
-    useOverlayLayerIndex,
+    useOverlayLayer,
 } from '../Overlay/OverlayProvider.js';
 import { Portal } from '../Portal/Portal.js';
 
@@ -91,7 +94,7 @@ export function Drawer({
     const durationMs = durationToMs(duration, 260);
     const ease = themeContext?.theme.motion.ease ?? 'cubic-bezier(0.22, 1, 0.36, 1)';
     const { present, state } = usePresence(isOpen, durationMs);
-    const layerIndex = useOverlayLayerIndex(present);
+    const { id: layerId, index: layerIndex } = useOverlayLayer(present);
     const zIndex = overlayLayerZIndex(overlay.zIndex, 'modal', layerIndex);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const titleId = useId();
@@ -109,22 +112,12 @@ export function Drawer({
         [duration, ease, resolvedSize, style, zIndex],
     );
 
-    useFocusTrap(
-        panelRef,
-        present && trapFocus && (portalContainer !== undefined || overlay.portalReady),
-        { modal },
-    );
-
-    useEffect(() => {
-        if (!present || !closeOnEscape) return;
-        const handleKeyDown = (event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
-            event.preventDefault();
-            setOpen(false);
-        };
-        document.addEventListener('keydown', handleKeyDown, true);
-        return () => document.removeEventListener('keydown', handleKeyDown, true);
-    }, [closeOnEscape, present, setOpen]);
+    const active = isOpen && present && (portalContainer !== undefined || overlay.portalReady);
+    const mountPanel = useOverlayModalRef(panelRef, active && modal);
+    useFocusTrap(panelRef, active && trapFocus, { modal });
+    useOverlayEscape(panelRef, active && (modal || closeOnEscape), () => {
+        if (closeOnEscape) setOpen(false);
+    });
 
     useEffect(() => {
         if (!present || !lockScroll) return;
@@ -140,9 +133,12 @@ export function Drawer({
                 data-state={state}
                 data-side={side}
                 data-modal={modal ? 'true' : undefined}
+                data-oui-layer-id={layerId}
                 data-oui-layer-index={layerIndex}
                 data-testid={testId}
                 style={drawerStyle}
+                inert={!isOpen}
+                aria-hidden={!isOpen || undefined}
             >
                 {showBackdrop ? (
                     <button
@@ -163,7 +159,7 @@ export function Drawer({
                     />
                 ) : null}
                 <div
-                    ref={panelRef}
+                    ref={mountPanel}
                     role={modal ? 'dialog' : 'complementary'}
                     aria-modal={modal ? 'true' : undefined}
                     aria-labelledby={title ? titleId : undefined}
@@ -198,8 +194,10 @@ export function Drawer({
                             ) : null}
                         </div>
                     ) : null}
-                    <div className={cn('oui-drawer-body', bodyClassName)}>{children}</div>
-                    {footer ? <div className="oui-drawer-footer">{footer}</div> : null}
+                    <OverlayLayerParent.Provider value={layerId}>
+                        <div className={cn('oui-drawer-body', bodyClassName)}>{children}</div>
+                        {footer ? <div className="oui-drawer-footer">{footer}</div> : null}
+                    </OverlayLayerParent.Provider>
                 </div>
             </div>
         </Portal>

@@ -15,19 +15,21 @@ export function Pagination({
     testId?: string;
 }) {
     const { copy } = useOrcestrUiLocale();
+    const previousPage = Math.min(page - 1, pageCount);
+    const visiblePage = page >= 1 && page <= pageCount ? page : '—';
     return (
         <Flex a="c" g={2} testId={testId}>
             <Button
                 size={1}
                 v="soft"
-                disabled={page <= 1}
+                disabled={previousPage < 1}
                 testId={testId ? `${testId}-previous` : undefined}
-                onClick={() => onPageChange(page - 1)}
+                onClick={() => onPageChange(previousPage)}
             >
                 {copy.common.previous}
             </Button>
             <Text fs="13px" testId={testId ? `${testId}-status` : undefined}>
-                {page} / {pageCount}
+                {visiblePage} / {pageCount}
             </Text>
             <Button
                 size={1}

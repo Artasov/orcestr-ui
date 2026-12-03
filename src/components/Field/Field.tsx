@@ -56,7 +56,7 @@ export function Field({
             {label ? (
                 <label id={labelId} className="oui-field-label" htmlFor={controlId}>
                     {label}
-                    {required ? <span className="oui-field-required">*</span> : null}
+                    {required ? <span className="oui-field-required" aria-hidden="true">*</span> : null}
                 </label>
             ) : null}
             {linkedControl}

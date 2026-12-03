@@ -15,6 +15,7 @@ import {
 } from 'react';
 
 import { FloatingFieldDecoration } from '../Field/FloatingFieldDecoration.js';
+import { useNativeFormReset } from '../../hooks/useNativeFormReset.js';
 import { cn } from '../../utils/cn.js';
 import { composeRefs } from '../../utils/composeRefs.js';
 import { splitSystemProps, type SystemProps, type UiSize } from '../../theme/systemProps.js';
@@ -80,6 +81,8 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
         TextareaHTMLAttributes<HTMLTextAreaElement>['value']
     >(defaultValue ?? '');
     const actualValue = value ?? internalValue;
+    const handleReset = useCallback((input: HTMLTextAreaElement) => setInternalValue(input.value), []);
+    useNativeFormReset(localRef, value === undefined, props.form, handleReset);
     const [focused, setFocused] = useState(false);
     const filled = String(actualValue ?? '').length > 0;
     const mergedStyle = { ...systemStyle, ...style };
@@ -207,7 +210,8 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextAreaProps>(function 
             data-auto-resize={autoResize ? 'true' : undefined}
             data-testid={testId}
             aria-invalid={invalid || undefined}
-            value={actualValue}
+            value={value}
+            defaultValue={value === undefined ? defaultValue : undefined}
             rows={rows}
             disabled={disabled}
             onChange={handleChange}

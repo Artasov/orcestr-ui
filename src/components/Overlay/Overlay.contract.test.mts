@@ -12,7 +12,7 @@ function read(path: string): string {
 test('OverlayProvider exposes portal container, z-index stack and scroll lock', () => {
     const source = read('components/Overlay/OverlayProvider.tsx');
     assert.match(source, /portalContainer/);
-    assert.match(source, /useOverlayLayerIndex/);
+    assert.match(source, /useOverlayLayer/);
     assert.match(source, /overlayLayerZIndex/);
     assert.match(source, /DROPDOWN_LAYER_OFFSET/);
     assert.match(source, /optimisticIndex/);
@@ -27,12 +27,13 @@ test('OverlayProvider exposes portal container, z-index stack and scroll lock', 
 
 test('Modal uses focus trap, Escape close, outside click and scroll lock', () => {
     const source = read('components/Modal/Modal.tsx');
-    assert.match(source, /useFocusTrap\(contentRef, open && overlayContext\.portalReady/);
+    assert.match(source, /const active = open && present && overlayContext\.portalReady/);
+    assert.match(source, /useFocusTrap\(contentRef, active/);
     assert.match(source, /overlayContext\.lockScroll/);
     assert.match(source, /closeOnOverlayClick/);
     assert.match(source, /onPointerDown/);
     assert.match(source, /aria-modal=["\']true["\']/);
-    assert.match(source, /useOverlayLayerIndex\(present\)/);
+    assert.match(source, /useOverlayLayer\(present\)/);
 });
 
 test('Modal root stays layout-free and renders only explicit children', () => {

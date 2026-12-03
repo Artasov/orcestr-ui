@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import { themeByMode } from './defaultTheme.js';
+import { registerDocumentTheme } from './documentTheme.js';
 import { OrcestrThemeContext } from './useTheme.js';
 import { cn } from '../utils/cn.js';
 import type { OrcestrTheme, OrcestrThemeMode, OrcestrThemeProviderProps } from './themeTypes.js';
@@ -18,6 +19,9 @@ export function OrcestrThemeProvider({
     style,
     testId,
 }: OrcestrThemeProviderProps) {
+    const rootRef = useRef<HTMLDivElement | null>(null);
+    const scopeId = useId();
+    const documentTheme = useRef<ReturnType<typeof registerDocumentTheme> | null>(null);
     const [mode, setModeState] = useState<OrcestrThemeMode>(defaultMode);
     const resolvedMode = controlledMode ?? mode;
     const theme = useMemo<OrcestrTheme>(
@@ -198,44 +202,44 @@ export function OrcestrThemeProvider({
         () => ({ ...rootStyle, ...style }),
         [rootStyle, style],
     );
+    const cssVariables = useMemo<CSSProperties>(
+        () => Object.fromEntries(Object.entries(themeStyle).filter(([name]) => name.startsWith('--'))),
+        [themeStyle],
+    );
     const value = useMemo(
         () => ({
             mode: resolvedMode,
             theme,
-            cssVariables: rootStyle,
+            cssVariables,
+            scopeId,
             setMode,
             toggleMode,
         }),
-        [resolvedMode, theme, rootStyle, setMode, toggleMode],
+        [resolvedMode, theme, cssVariables, scopeId, setMode, toggleMode],
     );
 
     useEffect(() => {
-        const root = document.documentElement;
-        const previousTheme = root.getAttribute('data-oui-theme');
-        const previousVariables = new Map<string, string>();
-
-        for (const [name, value] of Object.entries(themeStyle)) {
-            if (!name.startsWith('--oui-') || value === undefined || value === null) continue;
-            previousVariables.set(name, root.style.getPropertyValue(name));
-            root.style.setProperty(name, String(value));
-        }
-
-        root.setAttribute('data-oui-theme', resolvedMode);
+        const root = rootRef.current?.ownerDocument.documentElement;
+        if (!root) return;
+        const owner = registerDocumentTheme(root);
+        documentTheme.current = owner;
         return () => {
-            for (const [name, value] of previousVariables) {
-                if (value) root.style.setProperty(name, value);
-                else root.style.removeProperty(name);
-            }
-            if (previousTheme) root.setAttribute('data-oui-theme', previousTheme);
-            else root.removeAttribute('data-oui-theme');
+            owner.unregister();
+            documentTheme.current = null;
         };
+    }, []);
+
+    useEffect(() => {
+        documentTheme.current?.update({ mode: resolvedMode, style: themeStyle });
     }, [resolvedMode, themeStyle]);
 
     return (
         <OrcestrThemeContext.Provider value={value}>
             <div
+                ref={rootRef}
                 className={cn('oui-root', className)}
                 data-oui-theme={resolvedMode}
+                data-oui-theme-scope={scopeId}
                 data-testid={testId}
                 style={themeStyle}
             >

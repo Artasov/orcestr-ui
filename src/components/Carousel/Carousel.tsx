@@ -2,6 +2,7 @@
 
 import {
     Children,
+    isValidElement,
     useCallback,
     useEffect,
     useRef,
@@ -110,7 +111,7 @@ export function Carousel({
     const [hovered, setHovered] = useState(false);
     const [focusWithin, setFocusWithin] = useState(false);
     const [documentVisible, setDocumentVisible] = useState(true);
-    const pointerStartX = useRef<number | null>(null);
+    const swipeStart = useRef<{ pointerId: number; x: number } | null>(null);
 
     const goTo = useCallback(
         (nextIndex: number) => {
@@ -220,15 +221,17 @@ export function Carousel({
                 onBlurCapture?.(event);
             }}
             onPointerDown={(event) => {
-                if (swipe && event.pointerType !== 'mouse') pointerStartX.current = event.clientX;
+                if (swipe && event.isPrimary && event.pointerType !== 'mouse' && !swipeStart.current) {
+                    swipeStart.current = { pointerId: event.pointerId, x: event.clientX };
+                }
                 onPointerDown?.(event);
             }}
             onPointerUp={(event: PointerEvent<HTMLDivElement>) => {
-                const startX = pointerStartX.current;
-                pointerStartX.current = null;
-                if (swipe && startX !== null) {
-                    const distance = event.clientX - startX;
-                    if (Math.abs(distance) >= SWIPE_THRESHOLD) {
+                const start = swipeStart.current;
+                if (start && event.pointerId === start.pointerId) {
+                    swipeStart.current = null;
+                    const distance = event.clientX - start.x;
+                    if (swipe && Math.abs(distance) >= SWIPE_THRESHOLD) {
                         if (distance > 0) previous();
                         else next();
                     }
@@ -236,7 +239,7 @@ export function Carousel({
                 onPointerUp?.(event);
             }}
             onPointerCancel={(event) => {
-                pointerStartX.current = null;
+                if (swipeStart.current?.pointerId === event.pointerId) swipeStart.current = null;
                 onPointerCancel?.(event);
             }}
         >
@@ -249,7 +252,7 @@ export function Carousel({
                         const active = index === activeIndex;
                         return (
                             <div
-                                key={index}
+                                key={isValidElement(slide) ? slide.key ?? index : index}
                                 className="oui-carousel-slide"
                                 role="group"
                                 aria-roledescription="slide"

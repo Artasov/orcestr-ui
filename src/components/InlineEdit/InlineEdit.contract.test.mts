@@ -22,7 +22,7 @@ test('InlineEdit exposes busy state, action slot and multi layout', () => {
     assert.match(source, /busy \? <Spinner size=\{1\} \/> : action/);
     assert.match(source, /InlineEditMultiField/);
     assert.match(source, /onOpen\?: \(\) => void/);
-    assert.match(source, /data-clickable=\{onOpen && !disabled \? 'true' : undefined\}/);
+    assert.match(source, /data-clickable=\{openEditor \? 'true' : undefined\}/);
     assert.match(source, /event\.key === 'Enter' \|\| event\.key === ' '/);
     assert.match(source, /className=["\']oui-inline-edit-actions["\']/);
     assert.match(styles, /grid-template-areas: "label extra actions"/);

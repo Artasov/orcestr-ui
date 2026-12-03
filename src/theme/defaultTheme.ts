@@ -381,7 +381,7 @@ function mergeTheme(baseTheme: OrcestrTheme, overrides?: OrcestrThemeOverrides):
         colors: mergeColors(baseTheme.colors, overrides.colors),
         radius: { ...baseTheme.radius, ...overrides.radius },
         spacing: { ...baseTheme.spacing, ...overrides.spacing },
-        breakpoints: { ...baseTheme.breakpoints, ...overrides.breakpoints },
+        breakpoints: baseTheme.breakpoints,
         shadows: { ...baseTheme.shadows, ...overrides.shadows },
         text: { ...baseTheme.text, ...overrides.text },
         status: mergeStatus(baseTheme.status, overrides.status),

@@ -125,6 +125,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     if (asChild) {
         return renderSlot(withBadge(children, badgeNode), {
             ...commonProps,
+            buttonType: type,
             ref: ref as Ref<HTMLElement>,
             'aria-disabled': disabled || loading ? true : undefined,
         });

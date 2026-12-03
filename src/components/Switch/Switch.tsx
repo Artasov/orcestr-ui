@@ -2,6 +2,8 @@
 
 import {
     forwardRef,
+    useCallback,
+    useRef,
     useState,
     type ChangeEvent,
     type InputHTMLAttributes,
@@ -9,6 +11,8 @@ import {
 } from 'react';
 
 import { cn } from '../../utils/cn.js';
+import { useNativeFormReset } from '../../hooks/useNativeFormReset.js';
+import { composeRefs } from '../../utils/composeRefs.js';
 
 export type SwitchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & {
     label?: ReactNode;
@@ -32,8 +36,11 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
     },
     ref,
 ) {
+    const inputRef = useRef<HTMLInputElement | null>(null);
     const [internalChecked, setInternalChecked] = useState(Boolean(defaultChecked));
     const actualChecked = checked ?? internalChecked;
+    const handleReset = useCallback((input: HTMLInputElement) => setInternalChecked(input.checked), []);
+    useNativeFormReset(inputRef, checked === undefined, props.form, handleReset);
     const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
         if (checked === undefined) setInternalChecked(event.target.checked);
         onChange?.(event);
@@ -48,9 +55,10 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(function Switch(
             data-testid={testId}
         >
             <input
-                ref={ref}
+                ref={composeRefs(inputRef, ref)}
                 type="checkbox"
-                checked={actualChecked}
+                checked={checked}
+                defaultChecked={checked === undefined ? defaultChecked : undefined}
                 disabled={disabled}
                 onChange={handleChange}
                 {...props}

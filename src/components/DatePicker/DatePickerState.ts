@@ -48,10 +48,7 @@ export function calendarMonthState({
             outsideMonth: date.getUTCMonth() !== cursor.monthIndex,
             selected: selectedDate === dateValue,
             today: normalizedToday === dateValue,
-            disabled:
-                (min !== undefined && dateValue < min) ||
-                (max !== undefined && dateValue > max) ||
-                Boolean(disabledDate?.(dateValue)),
+            disabled: !isDateSelectable(dateValue, min, max, disabledDate),
         };
     });
 
@@ -86,6 +83,18 @@ export function isValidCalendarDate(value: string): boolean {
     return /^\d{4}-\d{2}-\d{2}$/.test(value) && parseDateParts(value) !== null;
 }
 
+export function isDateSelectable(
+    date: string,
+    min?: string,
+    max?: string,
+    disabledDate?: DatePickerDisabledDate,
+): boolean {
+    return isValidCalendarDate(date)
+        && (min === undefined || date >= min)
+        && (max === undefined || date <= max)
+        && !disabledDate?.(date);
+}
+
 export function shiftDate(value: string, offset: number): string {
     const parts = parseDateParts(value);
     if (!parts || !isValidCalendarDate(value)) return value;
@@ -111,6 +120,7 @@ export function formatDateLabel(value: string, locale: string): string {
     const parts = parseDateParts(value);
     if (!parts) return value;
     return new Intl.DateTimeFormat(locale, {
+        timeZone: 'UTC',
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -121,15 +131,17 @@ export function formatMonthLabel(cursorMonth: string, locale: string): string {
     const parts = parseDateParts(cursorMonth);
     if (!parts) return cursorMonth;
     return new Intl.DateTimeFormat(locale, {
+        timeZone: 'UTC',
         month: 'long',
         year: 'numeric',
     }).format(new Date(Date.UTC(parts.year, parts.monthIndex, 1)));
 }
 
 export function weekdayLabels(locale: string): string[] {
+    const formatter = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
     return Array.from({ length: 7 }, (_, index) => {
         const day = new Date(Date.UTC(2026, 5, 29 + index));
-        return new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(day);
+        return formatter.format(day);
     });
 }
 

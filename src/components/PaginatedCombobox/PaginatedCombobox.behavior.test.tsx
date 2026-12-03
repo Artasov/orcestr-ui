@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, afterEach, test } from 'node:test';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { setupDom } from '../../test-utils/dom.mts';
 
@@ -16,7 +17,185 @@ afterEach(cleanup);
 after(restoreDom);
 
 const { OrcestrUiProvider } = await import('../../provider/OrcestrUiProvider.js');
+const { Field } = await import('../Field/Field.js');
 const { PaginatedCombobox } = await import('./PaginatedCombobox.js');
+const { ReactQueryPaginatedCombobox } = await import('./PaginatedComboboxReactQueryAdapter.js');
+
+for (const finalItems of [['Later option'], []]) {
+    test(`empty lookup pages keep loading until ${finalItems.length ? 'options appear' : 'the last page'}`, async () => {
+        const requested: number[] = [];
+        render(<OrcestrUiProvider locale="en">
+            <PaginatedCombobox<string> value={null} onChange={() => {}}
+                getItemId={item => item} renderOption={item => item} renderSelectedLabel={item => item}
+                emptyText="No matching options"
+                loadPage={async (page) => {
+                    requested.push(page);
+                    return { page, items: page < 3 ? [] : finalItems, has_next: page < 3 };
+                }}
+            />
+        </OrcestrUiProvider>);
+        await userEvent.click(screen.getByRole('combobox', { name: 'Not selected' }));
+        await screen.findByText(finalItems[0] ?? 'No matching options');
+        assert.deepEqual(requested, [1, 2, 3]);
+    });
+}
+
+for (const cached of [false, true]) {
+    test(`a repeated page stops loading and can be retried (cached=${cached})`, async (t) => {
+        const requested: number[] = [];
+        let repeatFirstPage = true;
+        const props = {
+            value: null,
+            onChange: () => {},
+            getItemId: (item: string) => item,
+            renderOption: (item: string) => item,
+            renderSelectedLabel: (item: string) => item,
+            errorText: 'Lookup failed',
+            retryLabel: 'Retry lookup',
+            loadPage: async (page: number) => {
+                requested.push(page);
+                if (page === 1 || repeatFirstPage) return { page: 1, items: [], has_next: true };
+                return { page, items: ['Found option'], has_next: false };
+            },
+        };
+        const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+        t.after(() => client.clear());
+        render(<OrcestrUiProvider locale="en">
+            {cached ? (
+                <QueryClientProvider client={client}>
+                    <ReactQueryPaginatedCombobox<string> {...props} queryKey={['repeated-page']} />
+                </QueryClientProvider>
+            ) : <PaginatedCombobox<string> {...props} />}
+        </OrcestrUiProvider>);
+        await userEvent.click(screen.getByRole('combobox', { name: 'Not selected' }));
+        await screen.findByText('Lookup failed');
+        assert.deepEqual(requested, [1, 2]);
+
+        repeatFirstPage = false;
+        await userEvent.click(screen.getByText('Retry lookup'));
+        await screen.findByText('Found option');
+        assert.deepEqual(requested, [1, 2, 2]);
+    });
+}
+
+test('changing the active query key starts at page one and ignores a pending old page', async (t) => {
+    const observers = new Map<Element, IntersectionObserverCallback>();
+    class Observer {
+        constructor(private readonly callback: IntersectionObserverCallback) {}
+        observe(target: Element) { observers.set(target, this.callback); }
+        disconnect() {
+            for (const [target, callback] of observers) {
+                if (callback === this.callback) observers.delete(target);
+            }
+        }
+    }
+    const originalObserver = Object.getOwnPropertyDescriptor(globalThis, 'IntersectionObserver');
+    Object.defineProperty(globalThis, 'IntersectionObserver', { configurable: true, value: Observer });
+    t.after(() => {
+        if (originalObserver) Object.defineProperty(globalThis, 'IntersectionObserver', originalObserver);
+        else Reflect.deleteProperty(globalThis, 'IntersectionObserver');
+    });
+
+    const client = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+    t.after(() => client.clear());
+    const requested: string[] = [];
+    let resolveOldPage!: () => void;
+    const oldPage = new Promise<void>((resolve) => { resolveOldPage = resolve; });
+    const getItemId = (item: string) => item;
+    const renderValue = (item: string) => item;
+    const view = (tenant: string, scope = { tenant, category: 'carriers' }) => (
+        <QueryClientProvider client={client}>
+            <OrcestrUiProvider locale="en">
+                <ReactQueryPaginatedCombobox<string> queryKey={['lookup', scope]}
+                    value={null} onChange={() => {}} getItemId={getItemId}
+                    renderOption={renderValue} renderSelectedLabel={renderValue}
+                    loadPage={async (page) => {
+                        const item = `${tenant}-${page}`;
+                        requested.push(item);
+                        if (item === 'A-2') await oldPage;
+                        return { items: [item], page, has_next: page === 1 };
+                    }}
+                />
+            </OrcestrUiProvider>
+        </QueryClientProvider>
+    );
+    const { rerender } = render(view('A'));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Not selected' }));
+    await screen.findByText('A-1');
+    rerender(view('A', { category: 'carriers', tenant: 'A' }));
+    assert.deepEqual(requested, ['A-1']);
+
+    const intersect = async () => {
+        await waitFor(() => assert.equal(observers.size, 1));
+        const [target, callback] = [...observers][0]!;
+        await act(async () => callback([{ isIntersecting: true, target } as IntersectionObserverEntry], {} as IntersectionObserver));
+    };
+    await intersect();
+    assert.deepEqual(requested, ['A-1', 'A-2']);
+    rerender(view('B'));
+    assert.equal(screen.queryByText('A-1'), null);
+    await screen.findByText('B-1');
+    await act(async () => resolveOldPage());
+    assert.equal(screen.queryByText('A-2'), null);
+    await intersect();
+    await screen.findByText('B-2');
+    assert.deepEqual(requested, ['A-1', 'A-2', 'B-1', 'B-2']);
+});
+
+test('field naming is available on both the trigger and search, and option actions keep Enter', async (t) => {
+    t.mock.method(HTMLElement.prototype, 'getBoundingClientRect', () => new window.DOMRect(20, 20, 260, 32));
+    const selected: string[] = [];
+    const actions: string[] = [];
+    const user = userEvent.setup();
+    render(<OrcestrUiProvider locale="en">
+        <Field label="Carrier" error="Required carrier" required>
+            <PaginatedCombobox<string> value={null} onChange={item => { if (item) selected.push(item); }}
+                getItemId={item => item} renderOption={item => item} renderSelectedLabel={item => item}
+                loadPage={async () => ({ items: ['Alpha', 'Beta'], page: 1, has_next: false })}
+                optionAction={{ label: item => `Edit ${item}`, icon: '+', onClick: item => actions.push(item) }}
+            />
+        </Field>
+    </OrcestrUiProvider>);
+    const trigger = screen.getByRole('combobox', { name: 'Carrier', description: 'Required carrier' });
+    assert.ok(trigger.id);
+    assert.equal(trigger.getAttribute('aria-invalid'), 'true');
+    assert.equal(trigger.getAttribute('aria-required'), 'true');
+    await user.click(trigger);
+    const search = await screen.findByPlaceholderText('Search');
+    assert.equal(search.getAttribute('aria-labelledby'), trigger.getAttribute('aria-labelledby'));
+    assert.equal(search.getAttribute('aria-describedby'), trigger.getAttribute('aria-describedby'));
+    assert.equal(search.getAttribute('aria-invalid'), 'true');
+    const action = await screen.findByRole('button', { name: 'Edit Beta', hidden: true });
+    await act(async () => action.focus());
+    await user.keyboard('{Enter}');
+    assert.deepEqual(actions, ['Beta']);
+    assert.deepEqual(selected, []);
+    const option = screen.getByText('Beta');
+    await act(async () => option.focus());
+    await user.keyboard('{Enter}');
+    assert.deepEqual(selected, ['Beta']);
+});
+
+test('scrolling a virtual list touches only the rendered window', async () => {
+    const items = Array.from({ length: 10_000 }, (_, index) => index + 1);
+    let idCalls = 0;
+    render(<OrcestrUiProvider locale="en">
+        <PaginatedCombobox<number> value={null} onChange={() => {}}
+            getItemId={item => { idCalls += 1; return item; }}
+            renderOption={item => `Item ${item}`} renderSelectedLabel={item => `Item ${item}`}
+            loadPage={async () => ({ items, page: 1, has_next: false })}
+        />
+    </OrcestrUiProvider>);
+    await userEvent.click(screen.getByRole('combobox', { name: 'Not selected' }));
+    await screen.findByText('Item 1');
+    const list = screen.getByRole('listbox', { hidden: true });
+    idCalls = 0;
+    list.scrollTop = 200_000;
+    await act(async () => list.dispatchEvent(new Event('scroll')));
+    assert.ok(list.querySelector('[aria-posinset="5001"]'));
+    assert.ok(list.querySelectorAll('[role="option"]').length < 30);
+    assert.ok(idCalls < 30, `scroll called getItemId ${idCalls} times`);
+});
 
 test('a wide dropdown uses viewport sizing outside a clipped table', async () => {
     const viewportWidth = window.innerWidth;

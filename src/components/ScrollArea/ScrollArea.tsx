@@ -180,12 +180,17 @@ export const ScrollArea = forwardRef<HTMLDivElement, ScrollAreaProps>(function S
                 window.cancelAnimationFrame(frameRef.current);
                 frameRef.current = null;
             }
+        };
+    }, [scheduleUpdate]);
+
+    useEffect(() => {
+        return () => {
             if (scrollEndTimerRef.current !== null) {
                 window.clearTimeout(scrollEndTimerRef.current);
                 scrollEndTimerRef.current = null;
             }
         };
-    }, [scheduleUpdate]);
+    }, []);
 
     const handleScrollActivity = useCallback(() => {
         scheduleUpdate();

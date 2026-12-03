@@ -13,7 +13,7 @@ const { ConfirmDialog } = await import('./ConfirmDialog.js');
 afterEach(cleanup);
 after(restoreDom);
 
-type ScenarioProps = Pick<ConfirmDialogProps, 'title' | 'description' | 'showClose' | 'loading'>;
+type ScenarioProps = Pick<ConfirmDialogProps, 'title' | 'description' | 'message' | 'ariaLabel' | 'showClose' | 'loading'>;
 
 function renderConfirmation(props: ScenarioProps = {}) {
     const dismissals: Array<'cancel' | boolean> = [];
@@ -51,6 +51,24 @@ test('a titled confirmation uses the header close button as its only dismiss act
     fireEvent.click(dialog.getByRole('button', { name: 'Close' }));
     assert.deepEqual(dismissals, ['cancel', false]);
     await waitFor(() => assert.ok(!view.queryByRole('dialog')));
+});
+
+test('the confirmation heading and text name and describe the dialog', () => {
+    const { view } = renderConfirmation({
+        title: 'Delete draft?',
+        description: 'The draft will disappear.',
+        message: 'This action is permanent.',
+    });
+
+    assert.ok(view.getByRole('dialog', {
+        name: 'Delete draft?',
+        description: 'The draft will disappear. This action is permanent.',
+    }));
+});
+
+test('a confirmation without a heading can describe the action by its confirm label', () => {
+    const { view } = renderConfirmation({ description: 'The draft will disappear.' });
+    assert.ok(view.getByRole('dialog', { name: 'Confirm', description: 'The draft will disappear.' }));
 });
 
 const footerCases = [
